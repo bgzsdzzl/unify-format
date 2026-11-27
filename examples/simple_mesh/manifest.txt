@@ -1,0 +1,60 @@
+# UNIFY manifest v1
+name: "Simple Cube"
+version: 1
+
+accessor: 0
+  type: float3
+  count: 24
+  offset: 0
+
+accessor: 1
+  type: float3
+  count: 24
+  offset: 288
+
+accessor: 2
+  type: float2
+  count: 24
+  offset: 576
+
+accessor: 3
+  type: uint16
+  count: 36
+  offset: 768
+
+primitive: 0
+  topology: triangles
+  material: 0
+  indices: 3
+  attribute: POSITION 0
+  attribute: NORMAL 1
+  attribute: TEXCOORD_0 2
+
+mesh: "Cube"
+  primitive: 0
+
+node: "CubeNode"
+  translation: 0 0 0
+  rotation: 0 0 0 1
+  scale: 1 1 1
+  mesh: 0
+
+material: "Red Plastic"
+  source: "red.hlsl"
+  param: BaseColor float4 0.85 0.12 0.08 1
+  param: Roughness float 0.35
+  param: Metallic float 0
+  texture: Albedo Albedo 0
+  texture: Normal Normal 1
+
+resource: 0
+  name: "albedo.bmp"
+  semantic: "Albedo"
+  file: "albedo.bmp"
+  format: 1
+
+resource: 1
+  name: "normal.bmp"
+  semantic: "Normal"
+  file: "normal.bmp"
+  format: 1

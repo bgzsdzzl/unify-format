@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "FriendlyName": "UNIFY Importer",
+  "Name": "UnifyImporter",
+  "Description": "Imports UNIFY v1 unified asset exchange files (mesh + BSDF HLSL + skeleton + animation)",
+  "Category": "Import",
+  "Version": 1,
+  "VersionName": "0.1",
+  "EnabledByDefault": true,
+  "Modules": [
+    {
+      "Name": "UnifyImporter",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

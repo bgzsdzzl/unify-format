@@ -1,0 +1,170 @@
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace unify {
+
+constexpr uint16_t kVersion = 1;
+constexpr uint16_t kSectionManifest = 1;
+constexpr uint16_t kSectionGeometry = 2;
+constexpr uint16_t kSectionMaterial = 3;
+constexpr uint16_t kSectionResources = 4;
+constexpr uint16_t kSectionSkeleton = 5;
+constexpr uint16_t kSectionAnimation = 6;
+
+enum class AccessorType : uint8_t { Float = 1, Float2, Float3, Float4, UInt16, UInt32 };
+enum class ParamType : uint8_t { Float = 1, Float2, Float3, Float4, Int, Bool };
+enum class Topology : uint8_t { Triangles = 1, Lines, Points };
+
+struct Accessor {
+    AccessorType type = AccessorType::Float3;
+    uint32_t count = 0;
+    uint32_t offset = 0;
+};
+
+struct Attribute {
+    std::string semantic;
+    uint32_t accessor = 0;
+};
+
+struct Primitive {
+    Topology topology = Topology::Triangles;
+    uint32_t material = 0;
+    std::vector<Attribute> attributes;
+    uint32_t indices = 0;
+};
+
+struct Mesh {
+    std::string name;
+    std::vector<uint32_t> primitives;
+};
+
+struct Node {
+    std::string name;
+    float translation[3] = { 0, 0, 0 };
+    float rotation[4] = { 0, 0, 0, 1 };
+    float scale[3] = { 1, 1, 1 };
+    int mesh = -1;
+};
+
+struct Joint {
+    std::string name;
+    int parent = -1;
+    float inverseBind[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+};
+
+struct Skin {
+    std::string name;
+    std::vector<uint32_t> joints;
+    int root = -1;
+};
+
+enum class Interpolation : uint8_t { Linear = 0, Step = 1, CubicSpline = 2 };
+enum class AnimPath : uint8_t { Translation = 0, Rotation = 1, Scale = 2 };
+
+struct Sampler {
+    uint32_t timeAccessor = 0;
+    uint32_t valueAccessor = 0;
+    Interpolation interpolation = Interpolation::Linear;
+};
+
+struct Channel {
+    uint32_t targetJoint = 0;
+    AnimPath path = AnimPath::Translation;
+    uint32_t sampler = 0;
+};
+
+struct Animation {
+    std::string name;
+    std::vector<Sampler> samplers;
+    std::vector<Channel> channels;
+};
+
+struct Param {
+    std::string name;
+    ParamType type = ParamType::Float;
+    std::vector<float> value;
+    int intValue = 0;
+    bool boolValue = false;
+};
+
+struct TextureRef {
+    std::string name;
+    std::string semantic;
+    uint32_t resource = 0;
+};
+
+struct Material {
+    std::string name;
+    std::string source;        // relative path, e.g. "red.hlsl"
+    std::string shaderSource;  // HLSL text, stored verbatim in the container
+    std::vector<Param> params;
+    std::vector<TextureRef> textures;
+};
+
+struct Resource {
+    std::string name;      // logical name, also used as filename when unpacking
+    std::string semantic;  // Albedo / Roughness / Metallic / Normal / ...
+    std::string file;      // source filename inside textures/ (defaults to name)
+    uint32_t format = 1;   // 1 = raw file bytes (png/jpg/bmp/tga)
+    std::vector<uint8_t> data;
+};
+
+struct Document {
+    std::string name;
+    uint16_t version = kVersion;
+    std::vector<Accessor> accessors;
+    std::vector<Primitive> primitives;
+    std::vector<Mesh> meshes;
+    std::vector<Node> nodes;
+    std::vector<Material> materials;
+    std::vector<Joint> joints;
+    std::vector<Skin> skins;
+    std::vector<Animation> animations;
+    std::vector<Resource> resources;
+    std::vector<uint8_t> geometryBlob;
+    std::vector<uint8_t> resourceBlob;
+};
+
+struct Section {
+    uint16_t id = 0;
+    std::vector<uint8_t> data;
+};
+
+uint32_t crc32(const uint8_t* data, size_t len);
+uint32_t crc32(const std::vector<uint8_t>& data);
+
+bool writeContainer(const std::string& path, const std::vector<Section>& sections, std::string& err);
+bool readContainer(const std::string& path, std::vector<Section>& sections, std::string& err);
+
+bool parseManifest(const std::string& text, Document& doc, std::string& err);
+std::string emitManifest(const Document& doc);
+
+std::vector<uint8_t> encodeMaterials(const Document& doc);
+bool decodeMaterials(const std::vector<uint8_t>& data, Document& doc, std::string& err);
+
+std::vector<uint8_t> encodeSkeleton(const Document& doc);
+bool decodeSkeleton(const std::vector<uint8_t>& data, Document& doc, std::string& err);
+std::vector<uint8_t> encodeAnimation(const Document& doc);
+bool decodeAnimation(const std::vector<uint8_t>& data, Document& doc, std::string& err);
+
+std::vector<uint8_t> encodeResources(const Document& doc);
+bool decodeResources(const std::vector<uint8_t>& data, Document& doc, std::string& err);
+
+bool compressTextureIfSmaller(const std::vector<uint8_t>& src,
+                              std::vector<uint8_t>& out, uint32_t& format);
+bool compressTextureToKTX2(const std::vector<uint8_t>& src,
+                           const std::string& srcExt, std::vector<uint8_t>& out);
+
+bool packDirectory(const std::string& dir, const std::string& out, std::string& err);
+bool unpackContainer(const std::string& in, const std::string& dir, std::string& err);
+bool validateDocument(const Document& doc, std::vector<std::string>& errors);
+
+bool generateExample(const std::string& dir, std::string& err);
+bool generateRiggedExample(const std::string& dir, std::string& err);
+
+size_t accessorByteSize(AccessorType type);
+
+} // namespace unify

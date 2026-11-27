@@ -1,0 +1,28 @@
+# Build artifacts
+build/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.tlog
+*.idb
+
+# Downloaded installer / scratch test output
+third_party/ktx_software_installer.exe
+third_party/ktx_test/
+
+# KTX-Software: only ship the CLI binaries + license, not the whole installer payload
+third_party/ktx/**
+!third_party/ktx/bin/
+!third_party/ktx/bin/**
+!third_party/ktx/\[LICENSE\].rtf
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini

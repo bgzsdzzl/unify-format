@@ -1,0 +1,253 @@
+#include "unify/unify.h"
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
+#include <filesystem>
+
+namespace unify {
+namespace fs = std::filesystem;
+
+static bool readBytes(const fs::path& p, std::vector<uint8_t>& out) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return false;
+    out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return true;
+}
+static bool readText(const fs::path& p, std::string& out) {
+    std::vector<uint8_t> b;
+    if (!readBytes(p, b)) return false;
+    out.assign(b.begin(), b.end());
+    return true;
+}
+static bool writeBytes(const fs::path& p, const std::vector<uint8_t>& data) {
+    std::ofstream f(p, std::ios::binary);
+    if (!f) return false;
+    if (!data.empty()) f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+    return bool(f);
+}
+static bool writeText(const fs::path& p, const std::string& s) {
+    std::ofstream f(p, std::ios::binary);
+    if (!f) return false;
+    f.write(s.data(), std::streamsize(s.size()));
+    return bool(f);
+}
+static const Section* findSection(const std::vector<Section>& sections, uint16_t id) {
+    for (const auto& s : sections) if (s.id == id) return &s;
+    return nullptr;
+}
+
+bool packDirectory(const std::string& dir, const std::string& out, std::string& err) {
+    fs::path root(dir);
+    std::string manifestText;
+    if (!readText(root / "manifest.txt", manifestText)) { err = "missing manifest.txt in " + dir; return false; }
+
+    Document doc;
+    if (!parseManifest(manifestText, doc, err)) return false;
+
+    std::vector<uint8_t> geom;
+    if (fs::exists(root / "geometry.bin") && !readBytes(root / "geometry.bin", geom)) {
+        err = "failed to read geometry.bin"; return false;
+    }
+    doc.geometryBlob = std::move(geom);
+
+    std::vector<uint8_t> res;
+    if (fs::exists(root / "resources.bin") && !readBytes(root / "resources.bin", res)) {
+        err = "failed to read resources.bin"; return false;
+    }
+    doc.resourceBlob = std::move(res);
+
+    for (auto& m : doc.materials) {
+        if (m.source.empty()) { err = "material '" + m.name + "' has no source"; return false; }
+        fs::path src = root / "materials" / m.source;
+        if (!readText(src, m.shaderSource)) {
+            err = "missing shader source: " + src.string(); return false;
+        }
+    }
+
+    for (auto& r : doc.resources) {
+        std::string fn = r.file.empty() ? r.name : r.file;
+        if (fn.empty()) { err = "resource '" + r.name + "' has no file"; return false; }
+        fs::path tex = root / "textures" / fn;
+        std::vector<uint8_t> raw;
+        if (!readBytes(tex, raw)) { err = "missing texture: " + tex.string(); return false; }
+        std::vector<uint8_t> packed;
+        uint32_t format = 1;
+        const char* codec = std::getenv("UNIFY_TEX_CODEC");
+        bool wantKtx = codec && std::string(codec) == "ktx2";
+        std::vector<uint8_t> ktx;
+        std::string ext = fs::path(fn).extension().string();
+        if (wantKtx && compressTextureToKTX2(raw, ext, ktx) && ktx.size() < raw.size()) {
+            packed = std::move(ktx);
+            format = 3; // KTX2 / BasisLZ (ETC1S)
+        } else {
+            compressTextureIfSmaller(raw, packed, format);
+        }
+        r.data = std::move(packed);
+        r.format = format;
+    }
+
+    std::string mf = emitManifest(doc);
+    std::vector<uint8_t> manifestBytes(mf.begin(), mf.end());
+    std::vector<Section> sections;
+    sections.push_back({ kSectionManifest, std::move(manifestBytes) });
+    sections.push_back({ kSectionGeometry, doc.geometryBlob });
+    sections.push_back({ kSectionMaterial, encodeMaterials(doc) });
+    sections.push_back({ kSectionResources, encodeResources(doc) });
+    sections.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
+    sections.push_back({ kSectionAnimation, encodeAnimation(doc) });
+    return writeContainer(out, sections, err);
+}
+
+bool unpackContainer(const std::string& in, const std::string& dir, std::string& err) {
+    std::vector<Section> sections;
+    if (!readContainer(in, sections, err)) return false;
+
+    const Section* sm = findSection(sections, kSectionManifest);
+    if (!sm) { err = "missing manifest section"; return false; }
+    std::string text(sm->data.begin(), sm->data.end());
+    Document doc;
+    if (!parseManifest(text, doc, err)) return false;
+
+    const Section* sg = findSection(sections, kSectionGeometry);
+    if (sg) doc.geometryBlob = sg->data;
+    const Section* sr = findSection(sections, kSectionResources);
+    if (sr && !decodeResources(sr->data, doc, err)) return false;
+    const Section* st = findSection(sections, kSectionMaterial);
+    if (st && !decodeMaterials(st->data, doc, err)) return false;
+    const Section* sk = findSection(sections, kSectionSkeleton);
+    if (sk && !decodeSkeleton(sk->data, doc, err)) return false;
+    const Section* sa = findSection(sections, kSectionAnimation);
+    if (sa && !decodeAnimation(sa->data, doc, err)) return false;
+
+    // PNG-compressed resources are unpacked with a .png name; keep the manifest in sync.
+    for (auto& r : doc.resources) {
+        if (r.format != 2) continue;
+        auto rename = [](std::string s, const char* ext) {
+            size_t dot = s.find_last_of('.');
+            return (dot == std::string::npos ? s : s.substr(0, dot)) + ext;
+        };
+        r.name = rename(r.name, ".png");
+        r.file = rename(r.file, ".png");
+    }
+    for (auto& r : doc.resources) {
+        if (r.format != 3) continue;
+        auto rename = [](std::string s) {
+            size_t dot = s.find_last_of('.');
+            return (dot == std::string::npos ? s : s.substr(0, dot)) + ".ktx2";
+        };
+        r.name = rename(r.name);
+        r.file = rename(r.file);
+    }
+
+    fs::path root(dir);
+    std::error_code ec;
+    fs::create_directories(root / "materials", ec);
+    if (!writeText(root / "manifest.txt", emitManifest(doc))) { err = "failed to write manifest.txt"; return false; }
+    if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
+    if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
+        err = "failed to write resources.bin"; return false;
+    }
+    for (const auto& m : doc.materials) {
+        if (m.source.empty()) continue;
+        fs::path dst = root / "materials" / m.source;
+        if (!writeText(dst, m.shaderSource)) { err = "failed to write " + dst.string(); return false; }
+    }
+    if (!doc.resources.empty()) {
+        fs::create_directories(root / "textures", ec);
+        for (const auto& r : doc.resources) {
+            std::string fn = r.name.empty() ? r.file : r.name;
+            if (fn.empty()) continue;
+            if (r.format == 2 || r.format == 3) {
+                size_t dot = fn.find_last_of('.');
+                fn = (dot == std::string::npos ? fn : fn.substr(0, dot)) +
+                     (r.format == 2 ? ".png" : ".ktx2");
+            }
+            if (!writeBytes(root / "textures" / fn, r.data)) {
+                err = "failed to write texture " + fn; return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
+    errors.clear();
+    if (doc.version != kVersion) errors.push_back("unsupported version: " + std::to_string(doc.version));
+
+    for (size_t i = 0; i < doc.accessors.size(); ++i) {
+        const auto& a = doc.accessors[i];
+        size_t bytes = accessorByteSize(a.type);
+        if (bytes == 0) { errors.push_back("accessor " + std::to_string(i) + ": invalid type"); continue; }
+        if (a.count == 0) errors.push_back("accessor " + std::to_string(i) + ": zero count");
+        if (uint64_t(a.offset) + uint64_t(bytes) * a.count > doc.geometryBlob.size())
+            errors.push_back("accessor " + std::to_string(i) + ": out of geometry bounds");
+    }
+    for (size_t i = 0; i < doc.meshes.size(); ++i) {
+        for (uint32_t pi : doc.meshes[i].primitives) {
+            if (pi >= doc.primitives.size())
+                errors.push_back("mesh " + std::to_string(i) + ": bad primitive " + std::to_string(pi));
+        }
+    }
+    for (size_t i = 0; i < doc.nodes.size(); ++i) {
+        if (doc.nodes[i].mesh >= 0 && size_t(doc.nodes[i].mesh) >= doc.meshes.size())
+            errors.push_back("node " + std::to_string(i) + ": bad mesh index");
+    }
+    for (size_t i = 0; i < doc.primitives.size(); ++i) {
+        const auto& p = doc.primitives[i];
+        if (p.indices >= doc.accessors.size()) {
+            errors.push_back("primitive " + std::to_string(i) + ": bad indices accessor");
+        } else if (doc.accessors[p.indices].type != AccessorType::UInt16 && doc.accessors[p.indices].type != AccessorType::UInt32) {
+            errors.push_back("primitive " + std::to_string(i) + ": indices accessor is not integer");
+        }
+        if (p.attributes.empty()) errors.push_back("primitive " + std::to_string(i) + ": no attributes");
+        for (const auto& a : p.attributes) {
+            if (a.accessor >= doc.accessors.size())
+                errors.push_back("primitive " + std::to_string(i) + ": bad attribute accessor '" + a.semantic + "'");
+        }
+        if (!doc.materials.empty() && p.material >= doc.materials.size())
+            errors.push_back("primitive " + std::to_string(i) + ": bad material index");
+    }
+    for (size_t i = 0; i < doc.materials.size(); ++i) {
+        const auto& m = doc.materials[i];
+        if (m.shaderSource.empty()) errors.push_back("material " + std::to_string(i) + ": empty shader source");
+        for (const auto& t : m.textures) {
+            if (size_t(t.resource) >= doc.resources.size())
+                errors.push_back("material " + std::to_string(i) + ": bad resource index in texture '" + t.name + "'");
+        }
+    }
+    for (size_t i = 0; i < doc.joints.size(); ++i) {
+        if (doc.joints[i].parent != -1 &&
+            (doc.joints[i].parent < 0 || size_t(doc.joints[i].parent) >= doc.joints.size()))
+            errors.push_back("joint " + std::to_string(i) + ": bad parent");
+    }
+    for (size_t i = 0; i < doc.skins.size(); ++i) {
+        const auto& s = doc.skins[i];
+        if (s.root < -1 || s.root >= int(doc.joints.size()))
+            errors.push_back("skin " + std::to_string(i) + ": bad root joint");
+        for (uint32_t j : s.joints) {
+            if (size_t(j) >= doc.joints.size())
+                errors.push_back("skin " + std::to_string(i) + ": bad joint index " + std::to_string(j));
+        }
+    }
+    for (size_t i = 0; i < doc.animations.size(); ++i) {
+        const auto& a = doc.animations[i];
+        for (size_t k = 0; k < a.samplers.size(); ++k) {
+            const auto& s = a.samplers[k];
+            if (s.timeAccessor >= doc.accessors.size() || s.valueAccessor >= doc.accessors.size()) {
+                errors.push_back("animation " + std::to_string(i) + ": sampler " + std::to_string(k) + " bad accessor");
+            } else if (doc.accessors[s.timeAccessor].type != AccessorType::Float) {
+                errors.push_back("animation " + std::to_string(i) + ": time accessor must be float");
+            }
+        }
+        for (size_t k = 0; k < a.channels.size(); ++k) {
+            const auto& c = a.channels[k];
+            if (size_t(c.targetJoint) >= doc.joints.size())
+                errors.push_back("animation " + std::to_string(i) + ": channel " + std::to_string(k) + " bad joint");
+            if (size_t(c.sampler) >= a.samplers.size())
+                errors.push_back("animation " + std::to_string(i) + ": channel " + std::to_string(k) + " bad sampler");
+        }
+    }
+    return errors.empty();
+}
+
+} // namespace unify

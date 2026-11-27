@@ -1,0 +1,97 @@
+# UNIFY rigged example — mesh + skeleton + animation
+name: "Rigged Character"
+version: 1
+
+accessor: 0
+  type: float3
+  count: 24
+  offset: 0
+
+accessor: 1
+  type: float3
+  count: 24
+  offset: 288
+
+accessor: 2
+  type: float2
+  count: 24
+  offset: 576
+
+accessor: 3
+  type: uint16
+  count: 36
+  offset: 768
+
+accessor: 4
+  type: float
+  count: 3
+  offset: 840
+
+accessor: 5
+  type: float3
+  count: 3
+  offset: 852
+
+accessor: 6
+  type: float4
+  count: 3
+  offset: 888
+
+primitive: 0
+  topology: triangles
+  material: 0
+  indices: 3
+  attribute: POSITION 0
+  attribute: NORMAL 1
+  attribute: TEXCOORD_0 2
+
+mesh: "CharacterMesh"
+  primitive: 0
+
+node: "Character"
+  translation: 0 0 0
+  rotation: 0 0 0 1
+  scale: 1 1 1
+  mesh: 0
+
+material: "Blue Plastic"
+  source: "blue.hlsl"
+  param: BaseColor float4 0.1 0.3 0.85 1
+  param: Roughness float 0.4
+  param: Metallic float 0.1
+
+joint: 0
+  name: "Hips"
+  parent: -1
+  inverseBind: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+joint: 1
+  name: "Spine"
+  parent: 0
+  inverseBind: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+joint: 2
+  name: "Head"
+  parent: 1
+  inverseBind: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+
+skin: 0
+  name: "CharacterSkin"
+  root: 0
+  joints: 0 1 2
+
+animation: "IdleWave"
+  sampler: 0
+    time: 4
+    value: 5
+    interpolation: linear
+  sampler: 1
+    time: 4
+    value: 6
+    interpolation: linear
+  channel: 0
+    target: 2
+    path: translation
+    sampler: 0
+  channel: 1
+    target: 2
+    path: rotation
+    sampler: 1

@@ -33,6 +33,12 @@ bpy.ops.object.mode_set(mode="OBJECT")
 mod = cube.modifiers.new("Armature", "ARMATURE")
 mod.object = arm
 
+g0 = cube.vertex_groups.new(name="Hips")
+g1 = cube.vertex_groups.new(name="Spine")
+for v in cube.data.vertices:
+    g0.add([v.index], 0.8, 'REPLACE')
+    g1.add([v.index], 0.2, 'REPLACE')
+
 pb = arm.pose.bones["Hips"]
 for frame, z in ((1, 0.0), (20, 0.5), (40, 0.0)):
     pb.location = (0, 0, z)

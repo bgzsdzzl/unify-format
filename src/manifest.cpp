@@ -12,6 +12,7 @@ size_t accessorByteSize(AccessorType t) {
     case AccessorType::Float4: return 16;
     case AccessorType::UInt16: return 2;
     case AccessorType::UInt32: return 4;
+    case AccessorType::UInt16x4: return 8;
     }
     return 0;
 }
@@ -53,6 +54,7 @@ static AccessorType parseAccessorType(const std::string& s) {
     if (s == "float4") return AccessorType::Float4;
     if (s == "uint16") return AccessorType::UInt16;
     if (s == "uint32") return AccessorType::UInt32;
+    if (s == "uint16x4") return AccessorType::UInt16x4;
     return AccessorType::Float3;
 }
 static const char* accessorTypeName(AccessorType t) {
@@ -63,6 +65,7 @@ static const char* accessorTypeName(AccessorType t) {
     case AccessorType::Float4: return "float4";
     case AccessorType::UInt16: return "uint16";
     case AccessorType::UInt32: return "uint32";
+    case AccessorType::UInt16x4: return "uint16x4";
     }
     return "float3";
 }
@@ -300,6 +303,8 @@ bool parseManifest(const std::string& text, Document& doc, std::string& err) {
                 auto tt = split(v);
                 for (const auto& x : tt) s.joints.push_back(uint32_t(std::stoul(x)));
             } else if (k == "joint") s.joints.push_back(uint32_t(std::stoul(v)));
+            else if (k == "jointsAccessor") s.jointsAccessor = uint32_t(std::stoul(v));
+            else if (k == "weightsAccessor") s.weightsAccessor = uint32_t(std::stoul(v));
             else { err = "line " + std::to_string(lineNo) + ": unknown skin key"; return false; }
             break;
         }
@@ -422,6 +427,10 @@ std::string emitManifest(const Document& doc) {
         o << "  joints:";
         for (uint32_t j : s.joints) o << " " << j;
         o << "\n";
+        if (s.jointsAccessor != 0xFFFFFFFFu)
+            o << "  jointsAccessor: " << s.jointsAccessor << "\n";
+        if (s.weightsAccessor != 0xFFFFFFFFu)
+            o << "  weightsAccessor: " << s.weightsAccessor << "\n";
     }
     if (!doc.skins.empty()) o << "\n";
 

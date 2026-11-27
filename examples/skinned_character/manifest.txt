@@ -37,6 +37,16 @@ accessor: 6
   count: 3
   offset: 888
 
+accessor: 7
+  type: uint16x4
+  count: 24
+  offset: 936
+
+accessor: 8
+  type: float4
+  count: 24
+  offset: 1128
+
 primitive: 0
   topology: triangles
   material: 0
@@ -77,6 +87,8 @@ skin: 0
   name: "CharacterSkin"
   root: 0
   joints: 0 1 2
+  jointsAccessor: 7
+  weightsAccessor: 8
 
 animation: "IdleWave"
   sampler: 0

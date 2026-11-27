@@ -80,6 +80,7 @@ for each joint:
 u32 skin_count
 for each skin:
   str name, u32 joint_count, u32 joints[], i32 rootJoint
+  u32 jointsAccessor, u32 weightsAccessor  // 0xFFFFFFFF = none
 ```
 
 逆绑定矩阵精度可放宽（按目标引擎重算即可）。
@@ -99,6 +100,8 @@ for each clip:
 
 关键帧时间/值存在 geometry 段的 accessor 里：`time` 必须是 `float`；`translation` 为 `float3`，`rotation` 为 `float4`，`scale` 为 `float3`。
 
+蒙皮权重同样走 accessor：每顶点 `jointsAccessor` 为 `uint16x4`（4 个 bone index），`weightsAccessor` 为 `float4`（4 个权重，前 4 个槽按权重降序）。`skin.joints` 把 bone index 映射到 `joint[]`。两套数据各自连续存放，不能交错。
+
 manifest 对应语法（三级缩进）：
 
 ```
@@ -110,6 +113,8 @@ skin: 0
   name: "CharacterSkin"
   root: 0
   joints: 0 1 2
+  jointsAccessor: 7
+  weightsAccessor: 8
 animation: "IdleWave"
   sampler: 0
     time: 4
@@ -158,6 +163,7 @@ resource: 0
 - joint：`parent` 为 `-1` 或合法索引；skin 的 `root` / `joints` 索引合法。
 - animation：sampler 的 time/value accessor 存在且 time 为 `float`；channel 的 `targetJoint` / `sampler` 索引合法。
 - material 的 `texture` 引用的 resource 索引必须存在；每个资源的 CRC32 必须匹配。
+- skin 的 `jointsAccessor` 必须是 `uint16x4`，`weightsAccessor` 必须是 `float4`，且索引存在。
 
 ## 9. CLI
 

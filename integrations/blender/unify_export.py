@@ -57,7 +57,7 @@ def gather_mesh(obj, depsgraph):
     try:
         mesh.calc_loop_triangles()
         uv_layer = mesh.uv_layers.active.data if mesh.uv_layers.active else None
-        positions, normals, uvs, indices = [], [], [], []
+        positions, normals, uvs, indices, sources = [], [], [], [], []
         counter = 0
         for tri in mesh.loop_triangles:
             for li in tri.loops:
@@ -71,8 +71,9 @@ def gather_mesh(obj, depsgraph):
                 else:
                     uvs.extend([0.0, 0.0])
                 indices.append(counter)
+                sources.append(vi)
                 counter += 1
-        return positions, normals, uvs, indices, counter
+        return positions, normals, uvs, indices, counter, sources
     finally:
         ev.to_mesh_clear()
 
@@ -207,7 +208,28 @@ def gather_armature(obj):
     return joints, root, anim
 
 
-def build_manifest(name, counts, mat, anim):
+def gather_skin_weights(obj, sources, joints_info):
+    """Return (joint_indices[4], weights[4]) per expanded loop corner."""
+    bone_index = {j[0]: i for i, j in enumerate(joints_info)}
+    groups = obj.vertex_groups
+    result = []
+    for vi in sources:
+        entries = []
+        if vi < len(obj.data.vertices):
+            for g in obj.data.vertices[vi].groups:
+                if g.group < len(groups):
+                    bi = bone_index.get(groups[g.group].name, -1)
+                    if bi >= 0 and g.weight > 0:
+                        entries.append((bi, g.weight))
+        entries.sort(key=lambda e: -e[1])
+        entries = entries[:4]
+        j = [e[0] for e in entries] + [0] * (4 - len(entries))
+        w = [e[1] for e in entries] + [0.0] * (4 - len(entries))
+        result.append((j, w))
+    return result
+
+
+def build_manifest(name, counts, mat, acc_entries):
     vcount, offsets = counts
     lines = [
         "# UNIFY manifest — exported from Blender",
@@ -219,21 +241,10 @@ def build_manifest(name, counts, mat, anim):
         "accessor: 2\n  type: float2\n  count: %d\n  offset: %d" % (vcount, offsets[2]),
         "accessor: 3\n  type: uint16\n  count: %d\n  offset: %d" % (vcount, offsets[3]),
     ]
-    aidx = 4
-    if anim:
-        loc, rot = anim
-        src = loc or rot
-        n = len(src[0])
-        lines += [
-            "accessor: %d\n  type: float\n  count: %d\n  offset: %d" % (aidx, n, offsets[aidx]),
-        ]
-        aidx += 1
-        if loc:
-            lines.append("accessor: %d\n  type: float3\n  count: %d\n  offset: %d" % (aidx, len(loc[0]), offsets[aidx]))
-            aidx += 1
-        if rot:
-            lines.append("accessor: %d\n  type: float4\n  count: %d\n  offset: %d" % (aidx, len(rot[0]), offsets[aidx]))
-            aidx += 1
+    for idx, typ, cnt in acc_entries:
+        lines.append("accessor: %d\n  type: %s\n  count: %d\n  offset: %d" % (idx, typ, cnt, offsets[idx]))
+    if acc_entries:
+        lines.append("")
 
     lines += [
         "",
@@ -276,24 +287,42 @@ def export_unify(filepath, cli_path=None):
 
     tmp = tempfile.mkdtemp(prefix="unify_export_")
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    positions, normals, uvs, indices, vcount = gather_mesh(obj, depsgraph)
+    positions, normals, uvs, indices, vcount, sources = gather_mesh(obj, depsgraph)
     tex_dir = os.path.join(tmp, "textures")
     os.makedirs(tex_dir, exist_ok=True)
     mat = gather_material(obj, tex_dir)
     arm = gather_armature(obj)
 
-    offsets = [0, len(positions) * 4, (len(positions) + len(normals)) * 4,
-               (len(positions) + len(normals) + len(uvs)) * 4]
-    anim_data = None
-    if arm and arm[2]:
-        anim_data = arm[2]
+    acc = {}
+    acc_descs = []  # (index, type, count, byte_size)
+    aidx = 4
+    anim_data = arm[2] if arm and arm[2] else None
+    if anim_data:
         n = len((anim_data[0] or anim_data[1])[0])
-        offsets.append(offsets[-1] + vcount * 2)
-        offsets.append(offsets[-1] + n * 4)
+        acc["time"] = aidx
+        acc_descs.append((aidx, "float", n, n * 4)); aidx += 1
         if anim_data[0]:
-            offsets.append(offsets[-1] + n * 12)
+            acc["loc"] = aidx
+            acc_descs.append((aidx, "float3", n, n * 12)); aidx += 1
         if anim_data[1]:
-            offsets.append(offsets[-1] + n * 16)
+            acc["rot"] = aidx
+            acc_descs.append((aidx, "float4", n, n * 16)); aidx += 1
+
+    weights_data = None
+    if arm:
+        weights_data = gather_skin_weights(obj, sources, arm[0])
+        if weights_data:
+            acc["joints"] = aidx
+            acc_descs.append((aidx, "uint16x4", vcount, vcount * 8)); aidx += 1
+            acc["weights"] = aidx
+            acc_descs.append((aidx, "float4", vcount, vcount * 16)); aidx += 1
+
+    offsets = [0]
+    for sz in (len(positions) * 4, len(normals) * 4, len(uvs) * 4, vcount * 2):
+        offsets.append(offsets[-1] + sz)
+    for _, _, _, sz in acc_descs:
+        offsets.append(offsets[-1] + sz)
+    acc_entries = [(idx, typ, cnt) for idx, typ, cnt, _ in acc_descs]
 
     try:
         os.makedirs(os.path.join(tmp, "materials"), exist_ok=True)
@@ -312,8 +341,13 @@ def export_unify(filepath, cli_path=None):
                 if rot:
                     for row in rot[1]:
                         _write_f32(f, row)
+            if weights_data:
+                for j, _ in weights_data:
+                    _write_u16(f, j)
+                for _, w in weights_data:
+                    _write_f32(f, w)
 
-        manifest = build_manifest(obj.name, (vcount, offsets), mat, anim_data)
+        manifest = build_manifest(obj.name, (vcount, offsets), mat, acc_entries)
         if arm:
             joints, root, _ = arm
             manifest += "\n"
@@ -322,16 +356,16 @@ def export_unify(filepath, cli_path=None):
                     i, jname, parent, " ".join(_f(x) for x in flat))
             manifest += "\nskin: 0\n  name: \"Skin\"\n  root: %d\n  joints: %s\n" % (
                 root, " ".join(str(i) for i in range(len(joints))))
+            if "joints" in acc:
+                manifest += "  jointsAccessor: %d\n  weightsAccessor: %d\n" % (acc["joints"], acc["weights"])
             if anim_data:
                 manifest += '\nanimation: "Action"\n'
-                aidx = 4
                 loc, rot = anim_data
                 if loc:
-                    manifest += '  sampler: 0\n    time: %d\n    value: %d\n    interpolation: linear\n' % (aidx, aidx + 1)
-                    aidx += 2
+                    manifest += '  sampler: 0\n    time: %d\n    value: %d\n    interpolation: linear\n' % (acc["time"], acc["loc"])
                 if rot:
-                    manifest += '  sampler: %d\n    time: 4\n    value: %d\n    interpolation: linear\n' % (aidx, aidx + 1)
-                    aidx += 2
+                    sid = 1 if loc else 0
+                    manifest += '  sampler: %d\n    time: %d\n    value: %d\n    interpolation: linear\n' % (sid, acc["time"], acc["rot"])
                 ch = 0
                 if loc:
                     manifest += '  channel: %d\n    target: 0\n    path: translation\n    sampler: 0\n' % ch

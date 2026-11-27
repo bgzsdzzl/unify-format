@@ -7,13 +7,13 @@
 ## 目录
 
 ```
-docs/spec.md                格式规范（几何/材质/骨骼/动画/段布局）
+docs/spec.md                格式规范（几何/材质/骨骼/蒙皮权重/动画/段布局）
 include/unify/              公共头
 src/                        容器 / manifest / 材质 / 骨骼 / 动画 / 打包 / 示例
 cli/                        CLI 入口
 scripts/build.ps1           MSVC 构建 + 端到端自检
 examples/simple_mesh/       基础示例（mesh + HLSL 材质）
-examples/skinned_character/ 骨骼 + 动画示例
+examples/skinned_character/ 骨骼 + 蒙皮权重 + 动画示例
 integrations/blender/       Blender Python 薄导入/导出器（含纹理）
 integrations/unreal/        UE 5.x C++ 导入器插件骨架
 build/                      unify.exe 与自检产物

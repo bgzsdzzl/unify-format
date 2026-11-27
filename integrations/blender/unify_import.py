@@ -146,6 +146,8 @@ def parse_manifest(text):
             if k == "name": s["name"] = unq(v)
             elif k == "root": s["root"] = int(v)
             elif k == "joints": s["joints"] = [int(x) for x in v.split()]
+            elif k == "jointsAccessor": s["jointsAccessor"] = int(v)
+            elif k == "weightsAccessor": s["weightsAccessor"] = int(v)
         elif kind == "animation":
             a = doc["animations"][cur]
             if k == "sampler":
@@ -162,7 +164,8 @@ def _ensure2(lst, idx):
 
 
 def acc_size(t):
-    return {"float": 4, "float2": 8, "float3": 12, "float4": 16, "uint16": 2, "uint32": 4}.get(t, 0)
+    return {"float": 4, "float2": 8, "float3": 12, "float4": 16,
+            "uint16": 2, "uint32": 4, "uint16x4": 8}.get(t, 0)
 
 
 def read_acc(blob, acc, i):
@@ -173,6 +176,8 @@ def read_acc(blob, acc, i):
         return list(struct.unpack_from("<" + "f" * n, blob, off))
     if t == "uint16":
         return struct.unpack_from("<H", blob, off)[0]
+    if t == "uint16x4":
+        return list(struct.unpack_from("<4H", blob, off))
     if t == "uint32":
         return struct.unpack_from("<I", blob, off)[0]
     return None
@@ -337,6 +342,36 @@ def make_animation(doc, geom, arm_obj):
                 pb.keyframe_insert(data_path=prop, frame=int(t * 24) + 1)
 
 
+def apply_skin_weights(doc, geom, mesh_obj, arm_obj):
+    for skin in doc["skins"]:
+        ja = skin.get("jointsAccessor")
+        wa = skin.get("weightsAccessor")
+        if ja is None or wa is None:
+            continue
+        if ja >= len(doc["accessors"]) or wa >= len(doc["accessors"]):
+            continue
+        joints_acc = doc["accessors"][ja]
+        weights_acc = doc["accessors"][wa]
+        count = min(joints_acc.get("count", 0), weights_acc.get("count", 0),
+                    len(mesh_obj.data.vertices))
+        bones = skin.get("joints", [])
+        groups = {}
+        for v in range(count):
+            js = read_acc(geom, joints_acc, v)
+            ws = read_acc(geom, weights_acc, v)
+            if not js or not ws:
+                continue
+            for idx, weight in zip(js, ws):
+                if weight <= 0 or idx >= len(bones):
+                    continue
+                bone_name = doc["joints"][bones[idx]].get("name", "")
+                if not bone_name:
+                    continue
+                if bone_name not in groups:
+                    groups[bone_name] = mesh_obj.vertex_groups.new(name=bone_name)
+                groups[bone_name].add([v], float(weight), 'REPLACE')
+
+
 def import_unify(filepath, cli_path=None):
     if not cli_path:
         cli_path = _cli_path()
@@ -365,6 +400,7 @@ def import_unify(filepath, cli_path=None):
         if rig:
             arm_obj, _ = rig
             for obj in mesh_objs:
+                apply_skin_weights(doc, geom, obj, arm_obj)
                 mod = obj.modifiers.new("Armature", "ARMATURE")
                 mod.object = arm_obj
             make_animation(doc, geom, arm_obj)

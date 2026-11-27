@@ -14,7 +14,7 @@ constexpr uint16_t kSectionResources = 4;
 constexpr uint16_t kSectionSkeleton = 5;
 constexpr uint16_t kSectionAnimation = 6;
 
-enum class AccessorType : uint8_t { Float = 1, Float2, Float3, Float4, UInt16, UInt32 };
+enum class AccessorType : uint8_t { Float = 1, Float2, Float3, Float4, UInt16, UInt32, UInt16x4 };
 enum class ParamType : uint8_t { Float = 1, Float2, Float3, Float4, Int, Bool };
 enum class Topology : uint8_t { Triangles = 1, Lines, Points };
 
@@ -59,6 +59,8 @@ struct Skin {
     std::string name;
     std::vector<uint32_t> joints;
     int root = -1;
+    uint32_t jointsAccessor = 0xFFFFFFFFu;   // UInt16x4 per vertex (bone indices)
+    uint32_t weightsAccessor = 0xFFFFFFFFu;  // Float4 per vertex (weights)
 };
 
 enum class Interpolation : uint8_t { Linear = 0, Step = 1, CubicSpline = 2 };

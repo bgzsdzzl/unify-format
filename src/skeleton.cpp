@@ -52,6 +52,8 @@ std::vector<uint8_t> encodeSkeleton(const Document& doc) {
         put32s(out, uint32_t(s.joints.size()));
         for (uint32_t j : s.joints) put32s(out, j);
         put32s(out, uint32_t(s.root));
+        put32s(out, s.jointsAccessor);
+        put32s(out, s.weightsAccessor);
     }
     return out;
 }
@@ -73,12 +75,15 @@ bool decodeSkeleton(const std::vector<uint8_t>& data, Document& doc, std::string
         doc.joints.push_back(std::move(j));
     }
     uint32_t sc = get32s(p, off, size, ok);
+    doc.skins.clear();
     for (uint32_t i = 0; i < sc; ++i) {
         Skin s;
         s.name = getStrS(p, off, size, ok);
         uint32_t n = get32s(p, off, size, ok);
         for (uint32_t k = 0; k < n; ++k) s.joints.push_back(get32s(p, off, size, ok));
         s.root = int32_t(get32s(p, off, size, ok));
+        s.jointsAccessor = get32s(p, off, size, ok);
+        s.weightsAccessor = get32s(p, off, size, ok);
         doc.skins.push_back(std::move(s));
         if (!ok) { err = "truncated skeleton section at skin " + std::to_string(i); return false; }
     }

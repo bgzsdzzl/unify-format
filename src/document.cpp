@@ -228,6 +228,14 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
             if (size_t(j) >= doc.joints.size())
                 errors.push_back("skin " + std::to_string(i) + ": bad joint index " + std::to_string(j));
         }
+        if (s.jointsAccessor != 0xFFFFFFFFu &&
+            (s.jointsAccessor >= doc.accessors.size() ||
+             doc.accessors[s.jointsAccessor].type != AccessorType::UInt16x4))
+            errors.push_back("skin " + std::to_string(i) + ": jointsAccessor must be uint16x4");
+        if (s.weightsAccessor != 0xFFFFFFFFu &&
+            (s.weightsAccessor >= doc.accessors.size() ||
+             doc.accessors[s.weightsAccessor].type != AccessorType::Float4))
+            errors.push_back("skin " + std::to_string(i) + ": weightsAccessor must be float4");
     }
     for (size_t i = 0; i < doc.animations.size(); ++i) {
         const auto& a = doc.animations[i];

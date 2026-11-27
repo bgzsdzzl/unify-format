@@ -231,6 +231,23 @@ bool generateRiggedExample(const std::string& dir, std::string& err) {
     for (const auto& v : trans) for (float f : v) appendF32(geom, f);
     for (const auto& v : rots) for (float f : v) appendF32(geom, f);
 
+    for (int i = 0; i < 24; ++i) {
+        float y = 0.0f;
+        std::memcpy(&y, geom.data() + i * 12 + 4, 4);
+        uint16_t bones[4] = { 0, 0, 0, 0 };
+        if (y > 0.0f) { bones[0] = 1; bones[1] = 2; }
+        else          { bones[0] = 0; bones[1] = 1; }
+        for (uint16_t b : bones) appendU16(geom, b);
+    }
+    for (int i = 0; i < 24; ++i) {
+        float y = 0.0f;
+        std::memcpy(&y, geom.data() + i * 12 + 4, 4);
+        float weights[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        if (y > 0.0f) { weights[0] = 0.7f; weights[1] = 0.3f; }
+        else          { weights[0] = 0.8f; weights[1] = 0.2f; }
+        for (float w : weights) appendF32(geom, w);
+    }
+
     static const char* kManifest =
         "# UNIFY rigged example — mesh + skeleton + animation\n"
         "name: \"Rigged Character\"\n"
@@ -242,6 +259,8 @@ bool generateRiggedExample(const std::string& dir, std::string& err) {
         "accessor: 4\n  type: float\n  count: 3\n  offset: 840\n\n"
         "accessor: 5\n  type: float3\n  count: 3\n  offset: 852\n\n"
         "accessor: 6\n  type: float4\n  count: 3\n  offset: 888\n\n"
+        "accessor: 7\n  type: uint16x4\n  count: 24\n  offset: 936\n\n"
+        "accessor: 8\n  type: float4\n  count: 24\n  offset: 1128\n\n"
         "primitive: 0\n"
         "  topology: triangles\n"
         "  material: 0\n"
@@ -266,7 +285,8 @@ bool generateRiggedExample(const std::string& dir, std::string& err) {
         "  inverseBind: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1\n"
         "joint: 2\n  name: \"Head\"\n  parent: 1\n"
         "  inverseBind: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1\n\n"
-        "skin: 0\n  name: \"CharacterSkin\"\n  root: 0\n  joints: 0 1 2\n\n"
+        "skin: 0\n  name: \"CharacterSkin\"\n  root: 0\n  joints: 0 1 2\n"
+        "  jointsAccessor: 7\n  weightsAccessor: 8\n\n"
         "animation: \"IdleWave\"\n"
         "  sampler: 0\n    time: 4\n    value: 5\n    interpolation: linear\n"
         "  sampler: 1\n    time: 4\n    value: 6\n    interpolation: linear\n"

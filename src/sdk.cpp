@@ -1,0 +1,275 @@
+#include "unify/sdk.h"
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+namespace unify {
+namespace sdk {
+
+static const Section* findSection(const std::vector<Section>& secs, uint16_t id) {
+    for (const auto& s : secs) if (s.id == id) return &s;
+    return nullptr;
+}
+
+Document load(const std::string& path, std::string& err) {
+    Document doc;
+    std::vector<Section> secs;
+    if (!readContainer(path, secs, err)) return doc;
+
+    const Section* sm = findSection(secs, kSectionManifest);
+    if (!sm) { err = "missing manifest section"; return doc; }
+    std::string text(sm->data.begin(), sm->data.end());
+    if (!parseManifest(text, doc, err)) return doc;
+
+    if (const Section* s = findSection(secs, kSectionGeometry)) doc.geometryBlob = s->data;
+    {
+        const Section* s = findSection(secs, kSectionMaterial);
+        if (s && !decodeMaterials(s->data, doc, err)) return doc;
+    }
+    {
+        const Section* s = findSection(secs, kSectionSkeleton);
+        if (s && !decodeSkeleton(s->data, doc, err)) return doc;
+    }
+    {
+        const Section* s = findSection(secs, kSectionAnimation);
+        if (s && !decodeAnimation(s->data, doc, err)) return doc;
+    }
+    {
+        const Section* s = findSection(secs, kSectionResources);
+        if (s && !decodeResources(s->data, doc, err)) return doc;
+    }
+    return doc;
+}
+
+bool save(const Document& doc, const std::string& path, std::string& err) {
+    std::string mf = emitManifest(doc);
+    std::vector<Section> secs;
+    secs.push_back({ kSectionManifest, std::vector<uint8_t>(mf.begin(), mf.end()) });
+    secs.push_back({ kSectionGeometry, doc.geometryBlob });
+    secs.push_back({ kSectionMaterial, encodeMaterials(doc) });
+    secs.push_back({ kSectionResources, encodeResources(doc) });
+    secs.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
+    secs.push_back({ kSectionAnimation, encodeAnimation(doc) });
+    return writeContainer(path, secs, err);
+}
+
+bool validate(const Document& doc, std::vector<std::string>& errors) {
+    return validateDocument(doc, errors);
+}
+
+// ---------- Accessor helpers ----------
+size_t accessorElementCount(AccessorType type) {
+    switch (type) {
+    case AccessorType::Float: return 1;
+    case AccessorType::Float2: return 2;
+    case AccessorType::Float3: return 3;
+    case AccessorType::Float4: return 4;
+    case AccessorType::UInt16x4: return 4;
+    default: return 1;
+    }
+}
+
+bool readAccessorFloats(const Document& doc, uint32_t accessor,
+                        std::vector<float>& out, std::string& err) {
+    out.clear();
+    if (accessor >= doc.accessors.size()) { err = "accessor index out of range"; return false; }
+    const auto& a = doc.accessors[accessor];
+    if (a.type != AccessorType::Float && a.type != AccessorType::Float2 &&
+        a.type != AccessorType::Float3 && a.type != AccessorType::Float4) {
+        err = "accessor is not float type"; return false;
+    }
+    size_t n = accessorElementCount(a.type);
+    size_t bytes = n * 4;
+    if (uint64_t(a.offset) + uint64_t(bytes) * a.count > doc.geometryBlob.size()) {
+        err = "accessor out of geometry bounds"; return false;
+    }
+    out.reserve(a.count * n);
+    for (uint32_t i = 0; i < a.count; ++i) {
+        const uint8_t* p = doc.geometryBlob.data() + a.offset + i * bytes;
+        for (size_t k = 0; k < n; ++k) {
+            uint32_t bits = uint32_t(p[k*4]) | (uint32_t(p[k*4+1]) << 8) |
+                            (uint32_t(p[k*4+2]) << 16) | (uint32_t(p[k*4+3]) << 24);
+            float f;
+            std::memcpy(&f, &bits, 4);
+            out.push_back(f);
+        }
+    }
+    return true;
+}
+
+bool readAccessorU16(const Document& doc, uint32_t accessor,
+                     std::vector<uint16_t>& out, std::string& err) {
+    out.clear();
+    if (accessor >= doc.accessors.size()) { err = "accessor index out of range"; return false; }
+    const auto& a = doc.accessors[accessor];
+    size_t n = (a.type == AccessorType::UInt16x4) ? 4 : 1;
+    if (a.type != AccessorType::UInt16 && a.type != AccessorType::UInt16x4) {
+        err = "accessor is not uint16 type"; return false;
+    }
+    size_t bytes = n * 2;
+    if (uint64_t(a.offset) + uint64_t(bytes) * a.count > doc.geometryBlob.size()) {
+        err = "accessor out of geometry bounds"; return false;
+    }
+    for (uint32_t i = 0; i < a.count; ++i) {
+        const uint8_t* p = doc.geometryBlob.data() + a.offset + i * bytes;
+        for (size_t k = 0; k < n; ++k)
+            out.push_back(uint16_t(p[k*2]) | uint16_t(uint16_t(p[k*2+1]) << 8));
+    }
+    return true;
+}
+
+static void appendF32(std::vector<uint8_t>& b, float f) {
+    uint32_t u; std::memcpy(&u, &f, 4);
+    for (int i = 0; i < 4; ++i) b.push_back(uint8_t((u >> (i*8)) & 0xFF));
+}
+static void appendU16(std::vector<uint8_t>& b, uint16_t v) {
+    b.push_back(uint8_t(v & 0xFF));
+    b.push_back(uint8_t((v >> 8) & 0xFF));
+}
+
+uint32_t addAccessorFloats(Document& doc, AccessorType type,
+                           const std::vector<float>& values) {
+    size_t n = accessorElementCount(type);
+    uint32_t idx = uint32_t(doc.accessors.size());
+    Accessor a;
+    a.type = type;
+    a.count = uint32_t(values.size() / n);
+    a.offset = uint32_t(doc.geometryBlob.size());
+    doc.accessors.push_back(a);
+    for (float f : values) appendF32(doc.geometryBlob, f);
+    return idx;
+}
+
+uint32_t addAccessorU16(Document& doc, const std::vector<uint16_t>& values) {
+    uint32_t idx = uint32_t(doc.accessors.size());
+    Accessor a;
+    a.type = AccessorType::UInt16;
+    a.count = uint32_t(values.size());
+    a.offset = uint32_t(doc.geometryBlob.size());
+    doc.accessors.push_back(a);
+    for (uint16_t v : values) appendU16(doc.geometryBlob, v);
+    return idx;
+}
+
+// ---------- Directory adapter (default) ----------
+class DirectoryAdapter : public IAssetAdapter {
+public:
+    std::string id() const override { return "unify.directory"; }
+    bool canExport(const std::string& src) const override {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        return fs::is_directory(src, ec) && fs::exists(fs::path(src) / "manifest.txt", ec);
+    }
+    bool canImport(const std::string& dst) const override {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        return fs::is_directory(dst, ec) || !fs::exists(fs::path(dst), ec);
+    }
+    bool exportAsset(const std::string& src, ExportContext& ctx) override {
+        std::string tmp;
+        if (!packDirectory(src, tmp, ctx.err)) return false;
+        // packDirectory wrote a container; load it back into the Document
+        Document tmpDoc = load(tmp, ctx.err);
+        if (!ctx.err.empty()) return false;
+        ctx.doc = std::move(tmpDoc);
+        std::filesystem::remove(tmp, std::error_code());
+        return true;
+    }
+    bool importAsset(const std::string& dst, ImportContext& ctx) override {
+        return writeDocumentToDirectory(ctx.doc, dst, ctx.err);
+    }
+
+private:
+    static bool writeDocumentToDirectory(const Document& doc, const std::string& dir,
+                                         std::string& err) {
+        std::string mf = emitManifest(doc);
+        std::filesystem::create_directories(dir, std::error_code());
+        std::filesystem::path root(dir);
+        {
+            std::ofstream f(root / "manifest.txt", std::ios::binary);
+            f.write(mf.data(), std::streamsize(mf.size()));
+        }
+        {
+            std::ofstream f(root / "geometry.bin", std::ios::binary);
+            f.write(reinterpret_cast<const char*>(doc.geometryBlob.data()),
+                    std::streamsize(doc.geometryBlob.size()));
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(root / "materials", ec);
+        for (const auto& m : doc.materials) {
+            if (m.source.empty()) continue;
+            std::ofstream f(root / "materials" / m.source, std::ios::binary);
+            f.write(m.shaderSource.data(), std::streamsize(m.shaderSource.size()));
+        }
+        if (!doc.resources.empty()) {
+            std::filesystem::create_directories(root / "textures", ec);
+            for (const auto& r : doc.resources) {
+                std::string fn = r.format == 2 ? r.name : r.file;
+                if (fn.empty()) fn = r.name;
+                std::ofstream f(root / "textures" / fn, std::ios::binary);
+                f.write(reinterpret_cast<const char*>(r.data.data()), std::streamsize(r.data.size()));
+            }
+        }
+        return true;
+    }
+};
+
+std::shared_ptr<IAssetAdapter> makeDirectoryAdapter() {
+    return std::make_shared<DirectoryAdapter>();
+}
+
+// ---------- Pipeline ----------
+void Pipeline::addAdapter(std::shared_ptr<IAssetAdapter> adapter) {
+    adapters_.push_back(std::move(adapter));
+}
+
+bool Pipeline::convert(const std::string& src, const std::string& dst, std::string& err) {
+    std::string lowerSrc = src, lowerDst = dst;
+    std::transform(lowerSrc.begin(), lowerSrc.end(), lowerSrc.begin(), ::tolower);
+    std::transform(lowerDst.begin(), lowerDst.end(), lowerDst.begin(), ::tolower);
+
+    const bool srcIsUnify = lowerSrc.size() >= 6 &&
+        lowerSrc.compare(lowerSrc.size() - 6, 6, ".unify") == 0;
+    const bool dstIsUnify = lowerDst.size() >= 6 &&
+        lowerDst.compare(lowerDst.size() - 6, 6, ".unify") == 0;
+
+    if (!srcIsUnify && dstIsUnify) {
+        // export: src (custom) -> .unify
+        for (auto& a : adapters_) {
+            if (!a || !a->canExport(src)) continue;
+            Document doc;
+            ExportContext ctx{ doc, err, src };
+            if (!a->exportAsset(src, ctx)) return false;
+            std::vector<std::string> errors;
+            if (!validateDocument(doc, errors)) {
+                err = "exported document is invalid";
+                for (auto& e : errors) err += "\n  " + e;
+                return false;
+            }
+            return save(doc, dst, err);
+        }
+        err = "no adapter can export " + src;
+        return false;
+    }
+
+    if (srcIsUnify && !dstIsUnify) {
+        // import: .unify -> dst (custom)
+        Document doc = load(src, err);
+        if (!err.empty()) return false;
+        ImportContext ctx{ doc, err, dst };
+        for (auto& a : adapters_) {
+            if (!a || !a->canImport(dst)) continue;
+            return a->importAsset(dst, ctx);
+        }
+        err = "no adapter can import into " + dst;
+        return false;
+    }
+
+    err = "unsupported conversion direction";
+    return false;
+}
+
+} // namespace sdk
+} // namespace unify

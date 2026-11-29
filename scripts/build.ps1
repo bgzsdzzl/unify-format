@@ -60,4 +60,21 @@ if ($LASTEXITCODE -ne 0) { throw "unpack rigged failed" }
 & $exe info $rigPacked
 if ($LASTEXITCODE -ne 0) { throw "info rigged failed" }
 
+# SDK example: compile and run a host-style adapter integration
+$sdkExample = Join-Path $proj 'examples\sdk_hello\main.cpp'
+$sdkExe = Join-Path $build 'sdk_hello.exe'
+& cmd.exe /c "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /O2 /I`"$inc`" /I`"$third`" $sourcesStr `"$sdkExample`" /Fe:`"$sdkExe`""
+if ($LASTEXITCODE -ne 0) { throw "sdk example compile failed" }
+$sdkIn = Join-Path $build 'sdk_tri.mymesh'
+$sdkOut = Join-Path $build 'sdk_tri.unify'
+$sdkBack = Join-Path $build 'sdk_tri_out.mymesh'
+"dummy" | Set-Content $sdkIn
+& $sdkExe $sdkIn $sdkOut
+if ($LASTEXITCODE -ne 0) { throw "sdk export failed" }
+& $exe validate $sdkOut
+if ($LASTEXITCODE -ne 0) { throw "sdk exported file invalid" }
+& $sdkExe $sdkOut $sdkBack
+if ($LASTEXITCODE -ne 0) { throw "sdk import failed" }
+try { Get-Content $sdkBack -TotalCount 3 } catch { Write-Host "(sdk import output read skipped)" }
+
 Write-Host "SELF TEST OK -> $exe"

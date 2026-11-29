@@ -109,6 +109,15 @@ struct BSDFLobe {
     std::vector<std::string> bindings;  // param/texture semantic names feeding this lobe
 };
 
+enum class ShaderPath : uint8_t { Raster = 1, RayTracing = 2 };
+
+struct ShaderVariant {
+    std::string name;
+    ShaderPath path = ShaderPath::Raster;
+    uint16_t lobeMask = 0;   // bit i = lobe i enabled (compile-time permutation key)
+    std::string source;      // generated HLSL, verbatim
+};
+
 struct Material {
     std::string name;
     std::string source;        // relative path, e.g. "red.hlsl"
@@ -116,6 +125,7 @@ struct Material {
     std::vector<Param> params;
     std::vector<TextureRef> textures;
     std::vector<BSDFLobe> lobes;  // BSDF semantic declaration (layer stack)
+    std::vector<ShaderVariant> variants;  // generated variants (raster + raytracing)
 };
 
 struct Resource {
@@ -171,6 +181,9 @@ bool compressTextureIfSmaller(const std::vector<uint8_t>& src,
                               std::vector<uint8_t>& out, uint32_t& format);
 bool compressTextureToKTX2(const std::vector<uint8_t>& src,
                            const std::string& srcExt, std::vector<uint8_t>& out);
+
+bool generateShaderVariants(const Material& mat, std::vector<ShaderVariant>& out,
+                            std::string& err);
 
 bool packDirectory(const std::string& dir, const std::string& out, std::string& err);
 bool unpackContainer(const std::string& in, const std::string& dir, std::string& err);

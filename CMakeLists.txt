@@ -17,6 +17,7 @@ set(UNIFY_SOURCES
     "${UNIFY_ROOT}/src/texture.cpp"
     "${UNIFY_ROOT}/src/texture_ktx2.cpp"
     "${UNIFY_ROOT}/src/sdk.cpp"
+    "${UNIFY_ROOT}/src/shader_gen.cpp"
 )
 
 # Core library (no stb dependency beyond headers)

@@ -2,6 +2,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <fstream>
 
 static bool getSection(const std::vector<unify::Section>& secs, uint16_t id, std::vector<uint8_t>& out) {
     for (const auto& s : secs) {
@@ -33,7 +35,8 @@ static void usage(const char* exe) {
         << "  " << exe << " pack <dir> <out.unify>   pack directory into container\n"
         << "  " << exe << " unpack <in.unify> <dir>  unpack container to directory\n"
         << "  " << exe << " validate <file>          validate container and structure\n"
-        << "  " << exe << " info <file>              print container summary\n";
+        << "  " << exe << " info <file>              print container summary\n"
+        << "  " << exe << " shaders <file> [dir]     list/export generated shader variants\n";
 }
 
 int main(int argc, char** argv) {
@@ -85,6 +88,33 @@ int main(int argc, char** argv) {
         return ok ? 0 : 1;
     }
 
+    if (cmd == "shaders") {
+        if (argc < 3) { usage(argv[0]); return 1; }
+        unify::Document doc;
+        std::vector<unify::Section> secs;
+        if (!loadDocument(argv[2], doc, secs, err)) { std::cerr << "ERROR " << err << "\n"; return 1; }
+        std::string outDir = argc >= 4 ? argv[3] : "";
+        for (size_t i = 0; i < doc.materials.size(); ++i) {
+            const auto& m = doc.materials[i];
+            std::cout << "material[" << i << "] " << m.name
+                      << ": " << m.variants.size() << " variants\n";
+            for (const auto& v : m.variants) {
+                std::cout << "  " << v.name << " path="
+                          << (v.path == unify::ShaderPath::Raster ? "raster" : "raytrace")
+                          << " mask=0x" << std::hex << v.lobeMask << std::dec
+                          << " bytes=" << v.source.size() << "\n";
+                if (!outDir.empty()) {
+                    std::filesystem::path p(outDir);
+                    std::error_code ec;
+                    std::filesystem::create_directories(p, ec);
+                    std::ofstream f(p / (m.name + "_" + v.name + ".hlsl"), std::ios::binary);
+                    f.write(v.source.data(), std::streamsize(v.source.size()));
+                }
+            }
+        }
+        return 0;
+    }
+
     if (cmd == "info") {
         if (argc < 3) { usage(argv[0]); return 1; }
         unify::Document doc;
@@ -112,6 +142,7 @@ int main(int argc, char** argv) {
             std::cout << "  material[" << i << "]: " << doc.materials[i].name
                       << ", params=" << doc.materials[i].params.size()
                       << ", lobes=" << doc.materials[i].lobes.size()
+                      << ", variants=" << doc.materials[i].variants.size()
                       << ", hlsl=" << doc.materials[i].shaderSource.size() << " bytes\n";
         return 0;
     }

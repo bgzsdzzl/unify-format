@@ -20,7 +20,7 @@ $exe = Join-Path $build 'unify.exe'
 $bat = @"
 @echo off
 call "$vcvars"
-cl /nologo /std:c++17 /EHsc /O2 /I"$inc" /I"$third" $sourcesStr "$cli" /Fe:"$exe"
+cl /nologo /std:c++17 /EHsc /O2 /I"$inc" /I"$third" /Fo"$build\\" $sourcesStr "$cli" /Fe:"$exe"
 exit /b %ERRORLEVEL%
 "@
 $batPath = Join-Path $env:TEMP 'unify_build.bat'
@@ -63,7 +63,7 @@ if ($LASTEXITCODE -ne 0) { throw "info rigged failed" }
 # SDK example: compile and run a host-style adapter integration
 $sdkExample = Join-Path $proj 'examples\sdk_hello\main.cpp'
 $sdkExe = Join-Path $build 'sdk_hello.exe'
-& cmd.exe /c "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /O2 /I`"$inc`" /I`"$third`" $sourcesStr `"$sdkExample`" /Fe:`"$sdkExe`""
+& cmd.exe /c "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /O2 /I`"$inc`" /I`"$third`" /Fo`"$build\\`" $sourcesStr `"$sdkExample`" /Fe:`"$sdkExe`""
 if ($LASTEXITCODE -ne 0) { throw "sdk example compile failed" }
 $sdkIn = Join-Path $build 'sdk_tri.mymesh'
 $sdkOut = Join-Path $build 'sdk_tri.unify'
@@ -76,5 +76,11 @@ if ($LASTEXITCODE -ne 0) { throw "sdk exported file invalid" }
 & $sdkExe $sdkOut $sdkBack
 if ($LASTEXITCODE -ne 0) { throw "sdk import failed" }
 try { Get-Content $sdkBack -TotalCount 3 } catch { Write-Host "(sdk import output read skipped)" }
+
+# Shader variants: list and export for the advanced-material compare model
+$shaderOut = Join-Path $build 'shaders'
+& $exe shaders (Join-Path $build 'compare\model.unify') $shaderOut
+if ($LASTEXITCODE -ne 0) { throw "shader variants failed" }
+Get-ChildItem $shaderOut -Filter '*.hlsl' | Select-Object Name,Length | Format-Table -AutoSize
 
 Write-Host "SELF TEST OK -> $exe"

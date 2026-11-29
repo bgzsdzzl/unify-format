@@ -90,6 +90,13 @@ std::vector<uint8_t> encodeMaterials(const Document& doc) {
             put32m(out, uint32_t(l.bindings.size()));
             for (const auto& b : l.bindings) putStr(out, b);
         }
+        put32m(out, uint32_t(m.variants.size()));
+        for (const auto& v : m.variants) {
+            putStr(out, v.name);
+            put8(out, uint8_t(v.path));
+            put16m(out, v.lobeMask);
+            putStr(out, v.source);
+        }
     }
     return out;
 }
@@ -136,6 +143,17 @@ bool decodeMaterials(const std::vector<uint8_t>& data, Document& doc, std::strin
             for (uint32_t k = 0; k < bc; ++k)
                 lobe.bindings.push_back(getStr(p, off, size, ok));
             m.lobes.push_back(std::move(lobe));
+        }
+        // Variant table was added after lobes; legacy containers may not have it.
+        uint32_t vc = 0;
+        if (off + 4 <= size) vc = get32m(p, off, size, ok);
+        for (uint32_t j = 0; j < vc && ok; ++j) {
+            ShaderVariant v;
+            v.name = getStr(p, off, size, ok);
+            v.path = ShaderPath(get8m(p, off, size, ok));
+            v.lobeMask = get16m(p, off, size, ok);
+            v.source = getStr(p, off, size, ok);
+            m.variants.push_back(std::move(v));
         }
         doc.materials.push_back(std::move(m));
         if (!ok) { err = "truncated material section at material " + std::to_string(i); return false; }

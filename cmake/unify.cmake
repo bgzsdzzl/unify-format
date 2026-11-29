@@ -22,6 +22,7 @@ set(UNIFY_SOURCES
     "${UNIFY_ROOT}/src/texture.cpp"
     "${UNIFY_ROOT}/src/texture_ktx2.cpp"
     "${UNIFY_ROOT}/src/sdk.cpp"
+    "${UNIFY_ROOT}/src/shader_gen.cpp"
 )
 
 message(STATUS "UNIFY SDK integrated from ${UNIFY_ROOT} (${CMAKE_CURRENT_LIST_FILE})")

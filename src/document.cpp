@@ -62,6 +62,11 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
         if (!readText(src, m.shaderSource)) {
             err = "missing shader source: " + src.string(); return false;
         }
+        std::string genErr;
+        if (!generateShaderVariants(m, m.variants, genErr)) {
+            err = "shader variant generation failed for '" + m.name + "': " + genErr;
+            return false;
+        }
     }
 
     for (auto& r : doc.resources) {

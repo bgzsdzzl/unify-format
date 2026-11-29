@@ -83,6 +83,13 @@ std::vector<uint8_t> encodeMaterials(const Document& doc) {
             putStr(out, t.semantic);
             put32m(out, t.resource);
         }
+        put32m(out, uint32_t(m.lobes.size()));
+        for (const auto& l : m.lobes) {
+            put8(out, uint8_t(l.type));
+            putFloat(out, l.weight);
+            put32m(out, uint32_t(l.bindings.size()));
+            for (const auto& b : l.bindings) putStr(out, b);
+        }
     }
     return out;
 }
@@ -119,6 +126,16 @@ bool decodeMaterials(const std::vector<uint8_t>& data, Document& doc, std::strin
             t.semantic = getStr(p, off, size, ok);
             t.resource = get32m(p, off, size, ok);
             m.textures.push_back(std::move(t));
+        }
+        uint32_t lc = get32m(p, off, size, ok);
+        for (uint32_t j = 0; j < lc; ++j) {
+            BSDFLobe lobe;
+            lobe.type = BSDFType(get8m(p, off, size, ok));
+            lobe.weight = getFloat(p, off, size, ok);
+            uint32_t bc = get32m(p, off, size, ok);
+            for (uint32_t k = 0; k < bc; ++k)
+                lobe.bindings.push_back(getStr(p, off, size, ok));
+            m.lobes.push_back(std::move(lobe));
         }
         doc.materials.push_back(std::move(m));
         if (!ok) { err = "truncated material section at material " + std::to_string(i); return false; }

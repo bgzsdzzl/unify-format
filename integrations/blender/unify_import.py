@@ -73,7 +73,8 @@ def parse_manifest(text):
             elif k == "node":
                 doc["nodes"].append({"name": unq(v)}); kind, cur = "node", len(doc["nodes"]) - 1
             elif k == "material":
-                doc["materials"].append({"name": unq(v), "params": {}}); kind, cur = "material", len(doc["materials"]) - 1
+                doc["materials"].append({"name": unq(v), "params": {}, "textures": [], "lobes": []})
+                kind, cur = "material", len(doc["materials"]) - 1
             elif k == "joint":
                 idx = int(v); _ensure(doc["joints"], idx); kind, cur = "joint", idx
             elif k == "skin":
@@ -84,6 +85,18 @@ def parse_manifest(text):
                 subkind = None
             elif k == "resource":
                 idx = int(v); _ensure(doc["resources"], idx); kind, cur = "resource", idx
+            continue
+
+        if kind == "material" and ind >= 4:
+            if subkind != "lobe":
+                continue
+            lobe = _ensure2(doc["materials"][cur]["lobes"], subcur)
+            if k == "type":
+                lobe["type"] = v
+            elif k == "weight":
+                lobe["weight"] = float(v)
+            elif k == "bind":
+                lobe.setdefault("binds", []).append(v)
             continue
 
         if kind == "animation" and ind >= 4:
@@ -130,6 +143,9 @@ def parse_manifest(text):
                 if len(tt) >= 3:
                     m.setdefault("textures", []).append({
                         "name": tt[0], "semantic": tt[1], "resource": int(tt[2])})
+            elif k == "bsdf":
+                idx = int(v); _ensure(m["lobes"], idx)
+                subkind, subcur = "lobe", idx
         elif kind == "resource":
             r = doc["resources"][cur]
             if k in ("name", "semantic", "file"):
@@ -245,6 +261,11 @@ def make_material(m, resources, tex_dir):
                           "Metallic": "Metallic"}.get(sem)
                 if target and target in bsdf.inputs:
                     mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs[target])
+
+    lobes = m.get("lobes", [])
+    if lobes:
+        mat["unify_bsdf"] = "+".join(
+            "%s(%s)" % (l.get("type", "?"), l.get("weight", 1.0)) for l in lobes)
     return mat
 
 

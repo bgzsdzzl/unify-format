@@ -48,7 +48,7 @@ void EvaluateSurface(in SurfaceData s, out BSDF bsdf) {
 }
 ```
 
-参数在 manifest 里以 `param: NAME TYPE value...` 声明，目标端按名字绑定。`BSDF` 结构字段由目标端定义，格式只约定入口语义。
+参数在 manifest 里以 `param: NAME TYPE value...` 声明，目标端按名字绑定。**BSDF 语义直接写在材质里**（`bsdf: <index>` + `type` / `weight` / `bind` 子项），可声明 diffuse / glossy / glass / metal / subsurface / emissive / transmission / coat / layered 的层栈与目标端绑定；HLSL 源码仍原样保留。
 
 纹理走 `resources` 段：`texture: Albedo Albedo 0` 引用 `resource: 0`。打包时默认转 PNG（stb 单头库），**只在更小时替换**，否则保留原格式——保证不会变大。
 

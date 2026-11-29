@@ -111,6 +111,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < doc.materials.size(); ++i)
             std::cout << "  material[" << i << "]: " << doc.materials[i].name
                       << ", params=" << doc.materials[i].params.size()
+                      << ", lobes=" << doc.materials[i].lobes.size()
                       << ", hlsl=" << doc.materials[i].shaderSource.size() << " bytes\n";
         return 0;
     }

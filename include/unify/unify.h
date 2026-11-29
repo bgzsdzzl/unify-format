@@ -98,12 +98,23 @@ struct TextureRef {
     uint32_t resource = 0;
 };
 
+enum class BSDFType : uint8_t {
+    Diffuse = 1, Glossy, Glass, Metal, Subsurface, Emissive, Transmission, Coat, Layered
+};
+
+struct BSDFLobe {
+    BSDFType type = BSDFType::Diffuse;
+    float weight = 1.0f;
+    std::vector<std::string> bindings;  // param/texture semantic names feeding this lobe
+};
+
 struct Material {
     std::string name;
     std::string source;        // relative path, e.g. "red.hlsl"
     std::string shaderSource;  // HLSL text, stored verbatim in the container
     std::vector<Param> params;
     std::vector<TextureRef> textures;
+    std::vector<BSDFLobe> lobes;  // BSDF semantic declaration (layer stack)
 };
 
 struct Resource {

@@ -103,6 +103,30 @@ static Topology parseTopology(const std::string& s) {
     if (s == "points") return Topology::Points;
     return Topology::Triangles;
 }
+static BSDFType parseBSDFType(const std::string& s) {
+    if (s == "glossy") return BSDFType::Glossy;
+    if (s == "glass") return BSDFType::Glass;
+    if (s == "metal") return BSDFType::Metal;
+    if (s == "subsurface") return BSDFType::Subsurface;
+    if (s == "emissive") return BSDFType::Emissive;
+    if (s == "transmission") return BSDFType::Transmission;
+    if (s == "coat") return BSDFType::Coat;
+    if (s == "layered") return BSDFType::Layered;
+    return BSDFType::Diffuse;
+}
+static const char* bsdfTypeName(BSDFType t) {
+    switch (t) {
+    case BSDFType::Glossy: return "glossy";
+    case BSDFType::Glass: return "glass";
+    case BSDFType::Metal: return "metal";
+    case BSDFType::Subsurface: return "subsurface";
+    case BSDFType::Emissive: return "emissive";
+    case BSDFType::Transmission: return "transmission";
+    case BSDFType::Coat: return "coat";
+    case BSDFType::Layered: return "layered";
+    default: return "diffuse";
+    }
+}
 static const char* topologyName(Topology t) {
     switch (t) {
     case Topology::Lines:  return "lines";
@@ -137,7 +161,7 @@ static const char* animPathName(AnimPath p) {
 
 bool parseManifest(const std::string& text, Document& doc, std::string& err) {
     enum class Kind { None, Node, Mesh, Primitive, Accessor, Material, Joint, Skin, Animation, Resource };
-    enum class SubKind { None, Sampler, Channel };
+    enum class SubKind { None, Sampler, Channel, Lobe };
     Kind kind = Kind::None;
     SubKind subKind = SubKind::None;
     size_t cur = 0, subCur = 0;
@@ -196,6 +220,19 @@ bool parseManifest(const std::string& text, Document& doc, std::string& err) {
                 err = "line " + std::to_string(lineNo) + ": unknown key '" + k + "'";
                 return false;
             }
+            continue;
+        }
+
+        if (kind == Kind::Material && ind >= 4) {
+            if (subKind != SubKind::Lobe) {
+                err = "line " + std::to_string(lineNo) + ": unexpected nested material line";
+                return false;
+            }
+            BSDFLobe& lobe = doc.materials[cur].lobes[subCur];
+            if (k == "type") lobe.type = parseBSDFType(v);
+            else if (k == "weight") lobe.weight = std::stof(v);
+            else if (k == "bind") lobe.bindings.push_back(v);
+            else { err = "line " + std::to_string(lineNo) + ": unknown bsdf key"; return false; }
             continue;
         }
 
@@ -280,6 +317,10 @@ bool parseManifest(const std::string& text, Document& doc, std::string& err) {
                 if (tt.size() < 3) { err = "line " + std::to_string(lineNo) + ": bad texture"; return false; }
                 TextureRef r; r.name = tt[0]; r.semantic = tt[1]; r.resource = uint32_t(std::stoul(tt[2]));
                 m.textures.push_back(r);
+            } else if (k == "bsdf") {
+                uint32_t idx = uint32_t(std::stoul(v));
+                while (m.lobes.size() <= idx) m.lobes.push_back(BSDFLobe{});
+                subKind = SubKind::Lobe; subCur = idx;
             } else { err = "line " + std::to_string(lineNo) + ": unknown material key"; return false; }
             break;
         }
@@ -395,6 +436,13 @@ std::string emitManifest(const Document& doc) {
         }
         for (const auto& t : m.textures)
             o << "  texture: " << t.name << " " << t.semantic << " " << t.resource << "\n";
+        for (uint32_t i = 0; i < m.lobes.size(); ++i) {
+            const auto& l = m.lobes[i];
+            o << "  bsdf: " << i << "\n";
+            o << "    type: " << bsdfTypeName(l.type) << "\n";
+            o << "    weight: " << l.weight << "\n";
+            for (const auto& b : l.bindings) o << "    bind: " << b << "\n";
+        }
     }
     if (!doc.materials.empty()) o << "\n";
 

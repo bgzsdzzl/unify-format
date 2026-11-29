@@ -260,6 +260,20 @@ def build_manifest(name, counts, mat, acc_entries):
         "  param: Roughness float %s" % _f(mat[4]),
         "  param: Metallic float %s" % _f(mat[5]),
     ]
+    metal = float(mat[5])
+    binds0 = ["BaseColor"]
+    binds1 = ["Metallic", "Roughness"]
+    for sem, _ in mat[6]:
+        if sem == "Albedo":
+            binds0.append("Albedo")
+        elif sem == "Normal":
+            binds1.append("Normal")
+    lines += ["  bsdf: 0", "    type: diffuse", "    weight: %s" % _f(1.0 - metal)]
+    lines += ["    bind: %s" % b for b in binds0]
+    lines += ["  bsdf: 1", "    type: %s" % ("metal" if metal > 0.5 else "glossy"),
+              "    weight: %s" % _f(metal)]
+    lines += ["    bind: %s" % b for b in binds1]
+
     tex_infos = mat[6]
     if tex_infos:
         lines.append("")

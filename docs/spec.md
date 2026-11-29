@@ -38,7 +38,7 @@ node: <name> / mesh: <name> / primitive: <index> / accessor: <index> / material:
 | mesh | `primitive: <index>` |
 | primitive | `topology: triangles\|lines\|points`、`material: <index>`、`indices: <accessor>`、`attribute: SEMANTIC <accessor>` |
 | accessor | `type: float\|float2\|float3\|float4\|uint16\|uint32`、`count: N`、`offset: N` |
-| material | `source: "red.hlsl"`、`param: NAME TYPE [values]`、`texture: NAME SEMANTIC RESOURCE` |
+| material | `source: "red.hlsl"`、`param: NAME TYPE [values]`、`texture: NAME SEMANTIC RESOURCE`、`bsdf: <index>`（子子项 `type` / `weight` / `bind`） |
 
 `param` 类型：`float/float2/float3/float4`（后跟 1~4 个浮点）、`int`、`bool`。
 
@@ -53,7 +53,11 @@ for each:
   for each: str name, u8 type, value bytes
   u32 texture_count
   for each: str name, str semantic, u32 resource
+  u32 lobe_count
+  for each: u8 type, f32 weight, u32 bind_count, str binds[]
 ```
+
+BSDF 类型：`1=diffuse, 2=glossy, 3=glass, 4=metal, 5=subsurface, 6=emissive, 7=transmission, 8=coat, 9=layered`。每个 lobe 是层栈中的一层，`weight` ∈ [0,1]，`binds` 引用材质的 param 名或 texture semantic。HLSL 源码原样保留，BSDF 声明让目标端不必从源码猜结构。
 
 `shader_source` 是 HLSL 文本**原样保存**，不做编译、不做重写。
 

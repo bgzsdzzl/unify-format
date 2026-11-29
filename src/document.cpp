@@ -214,6 +214,25 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
             if (size_t(t.resource) >= doc.resources.size())
                 errors.push_back("material " + std::to_string(i) + ": bad resource index in texture '" + t.name + "'");
         }
+        if (m.lobes.empty())
+            errors.push_back("material " + std::to_string(i) + ": no BSDF lobes declared");
+        for (size_t k = 0; k < m.lobes.size(); ++k) {
+            const auto& lobe = m.lobes[k];
+            if (uint8_t(lobe.type) < 1 || uint8_t(lobe.type) > uint8_t(BSDFType::Layered))
+                errors.push_back("material " + std::to_string(i) + ": lobe " + std::to_string(k) + " bad type");
+            if (lobe.weight < 0.0f || lobe.weight > 1.0f)
+                errors.push_back("material " + std::to_string(i) + ": lobe " + std::to_string(k) + " weight out of range");
+            for (const auto& b : lobe.bindings) {
+                bool found = false;
+                for (const auto& p : m.params) if (p.name == b) { found = true; break; }
+                if (!found) {
+                    for (const auto& t : m.textures) if (t.semantic == b || t.name == b) { found = true; break; }
+                }
+                if (!found)
+                    errors.push_back("material " + std::to_string(i) + ": lobe " + std::to_string(k) +
+                                     " binds unknown parameter '" + b + "'");
+            }
+        }
     }
     for (size_t i = 0; i < doc.joints.size(); ++i) {
         if (doc.joints[i].parent != -1 &&

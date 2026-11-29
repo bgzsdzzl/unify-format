@@ -6,6 +6,6 @@ public class UnifyImporter : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
-        PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "EditorFramework", "Slate", "SlateCore" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "EditorFramework", "Slate", "SlateCore", "AssetTools" });
     }
 }

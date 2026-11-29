@@ -1,5 +1,35 @@
 #include "UnifyBlueprintLibrary.h"
 #include "UnifyContainer.h"
+#include "AssetToolsModule.h"
+#include "IAssetTools.h"
+#include "ObjectTools.h"
+#include "Factories/Factory.h"
+
+bool UUnifyBlueprintLibrary::IsImportExtensionAllowed(const FString& Extension)
+{
+    return FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools"))
+        .Get().IsImportExtensionAllowed(Extension);
+}
+
+FString UUnifyBlueprintLibrary::GetImportFileTypes()
+{
+    TArray<UFactory*> Factories;
+    for (TObjectIterator<UClass> It; It; ++It)
+    {
+        UClass* CurrentClass = *It;
+        if (CurrentClass->IsChildOf(UFactory::StaticClass()) &&
+            !CurrentClass->HasAnyClassFlags(CLASS_Abstract))
+        {
+            UFactory* Factory = Cast<UFactory>(CurrentClass->GetDefaultObject());
+            if (Factory && Factory->bEditorImport) Factories.Add(Factory);
+        }
+    }
+
+    FString FileTypes, AllExtensions;
+    TMultiMap<uint32, UFactory*> FilterIndexToFactory;
+    ObjectTools::GenerateFactoryFileExtensions(Factories, FileTypes, AllExtensions, FilterIndexToFactory);
+    return FString::Printf(TEXT("FileTypes=%s\nAllExtensions=%s"), *FileTypes, *AllExtensions);
+}
 
 bool UUnifyBlueprintLibrary::ParseUnifyFile(const FString& Path, FString& OutSummary, FString& OutError)
 {
@@ -26,7 +56,7 @@ bool UUnifyBlueprintLibrary::ParseUnifyFile(const FString& Path, FString& OutSum
         if (T.StartsWith(TEXT("name:"))) { Name = T.Mid(5).TrimStartAndEnd().TrimQuotes(); }
         if (T.StartsWith(TEXT("joint:"))) ++Joints;
         if (T.StartsWith(TEXT("animation:"))) ++Animations;
-        if (T.StartsWith(TEXT("material:"))) ++Materials;
+        if (Line.StartsWith(TEXT("material:"))) ++Materials;
     }
 
     OutSummary = FString::Printf(

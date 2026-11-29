@@ -218,7 +218,7 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
             errors.push_back("material " + std::to_string(i) + ": no BSDF lobes declared");
         for (size_t k = 0; k < m.lobes.size(); ++k) {
             const auto& lobe = m.lobes[k];
-            if (uint8_t(lobe.type) < 1 || uint8_t(lobe.type) > uint8_t(BSDFType::Layered))
+            if (uint8_t(lobe.type) < 1 || uint8_t(lobe.type) > uint8_t(BSDFType::Specular))
                 errors.push_back("material " + std::to_string(i) + ": lobe " + std::to_string(k) + " bad type");
             if (lobe.weight < 0.0f || lobe.weight > 1.0f)
                 errors.push_back("material " + std::to_string(i) + ": lobe " + std::to_string(k) + " weight out of range");

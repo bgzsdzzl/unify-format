@@ -99,7 +99,8 @@ struct TextureRef {
 };
 
 enum class BSDFType : uint8_t {
-    Diffuse = 1, Glossy, Glass, Metal, Subsurface, Emissive, Transmission, Coat, Layered
+    Diffuse = 1, Glossy, Glass, Metal, Subsurface, Emissive, Transmission, Coat, Layered,
+    Sheen, Anisotropic, ThinFilm, Specular
 };
 
 struct BSDFLobe {

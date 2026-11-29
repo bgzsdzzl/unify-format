@@ -57,7 +57,7 @@ for each:
   for each: u8 type, f32 weight, u32 bind_count, str binds[]
 ```
 
-BSDF 类型：`1=diffuse, 2=glossy, 3=glass, 4=metal, 5=subsurface, 6=emissive, 7=transmission, 8=coat, 9=layered`。每个 lobe 是层栈中的一层，`weight` ∈ [0,1]，`binds` 引用材质的 param 名或 texture semantic。HLSL 源码原样保留，BSDF 声明让目标端不必从源码猜结构。
+BSDF 类型：`1=diffuse, 2=glossy, 3=glass, 4=metal, 5=subsurface, 6=emissive, 7=transmission, 8=coat, 9=layered, 10=sheen, 11=anisotropic, 12=thinfilm, 13=specular`。每个 lobe 是层栈中的一层，`weight` ∈ [0,1]，`binds` 引用材质的 param 名或 texture semantic。HLSL 源码原样保留，BSDF 声明让目标端不必从源码猜结构。
 
 `shader_source` 是 HLSL 文本**原样保存**，不做编译、不做重写。
 

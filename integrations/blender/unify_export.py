@@ -78,71 +78,208 @@ def gather_mesh(obj, depsgraph):
         ev.to_mesh_clear()
 
 
+def _input_value(bsdf, name, default):
+    sock = bsdf.inputs.get(name)
+    if sock is None:
+        return default
+    try:
+        return sock.default_value
+    except Exception:
+        return default
+
+
+def _is_linked(bsdf, name):
+    sock = bsdf.inputs.get(name)
+    if sock is None:
+        return False
+    return sock.is_linked
+
+
 def gather_material(obj, tex_dir):
-    base = (0.8, 0.8, 0.8, 1.0)
-    rough, metal = 0.5, 0.0
-    mat_name = "Default"
-    tex_infos = []
-    if obj.material_slots and obj.material_slots[0].material:
-        mat = obj.material_slots[0].material
-        mat_name = mat.name
-        if mat.use_nodes:
-            bsdf = None
-            for node in mat.node_tree.nodes:
-                if node.type == 'BSDF_PRINCIPLED':
-                    bsdf = node
-                    base = tuple(node.inputs['Base Color'].default_value)
-                    rough = float(node.inputs['Roughness'].default_value)
-                    metal = float(node.inputs['Metallic'].default_value)
-                    break
-            if bsdf:
-                sem_map = {'Base Color': 'Albedo', 'Roughness': 'Roughness', 'Metallic': 'Metallic'}
-                for node in mat.node_tree.nodes:
-                    if node.type != 'TEX_IMAGE' or not node.image:
-                        continue
-                    sem = None
-                    for link in mat.node_tree.links:
-                        if link.from_node != node:
-                            continue
-                        to = link.to_node
-                        if to == bsdf and link.to_socket.name in sem_map:
-                            sem = sem_map[link.to_socket.name]
-                        elif to.type == 'NORMAL_MAP':
-                            for l2 in mat.node_tree.links:
-                                if l2.from_node == to and l2.to_node == bsdf and l2.to_socket.name == 'Normal':
-                                    sem = 'Normal'
-                        if sem:
-                            break
-                    if not sem:
-                        continue
-                    img = node.image
-                    src = bpy.path.abspath(img.filepath)
-                    fn = os.path.basename(src) if src else (img.name + ".png")
-                    if not fn.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tga', '.tif', '.tiff')):
-                        fn += '.png'
-                    dst = os.path.join(tex_dir, fn)
-                    if src and os.path.isfile(src):
-                        shutil.copyfile(src, dst)
-                    elif img.size[0] > 0 and img.size[1] > 0:
-                        img.filepath_raw = dst
-                        img.file_format = 'PNG'
-                        img.save()
-                    else:
-                        continue  # no file and no pixel data: skip this texture
-                    tex_infos.append((sem, fn))
-    hlsl = (
-        "// UNIFY BSDF material — exported from Blender Principled BSDF\n"
-        "struct SurfaceData { float3 BaseColor; float Roughness; float Metallic; float3 Normal; };\n"
-        "struct BSDF { float3 Albedo; float Roughness; float Metallic; float3 Normal; };\n"
-        "BSDF PrincipledBSDF(float3 c, float r, float m, float3 n) {\n"
-        "    BSDF b; b.Albedo=c; b.Roughness=r; b.Metallic=m; b.Normal=n; return b;\n"
-        "}\n"
-        "void EvaluateSurface(in SurfaceData s, out BSDF bsdf) {\n"
-        "    bsdf = PrincipledBSDF(s.BaseColor, s.Roughness, s.Metallic, s.Normal);\n"
-        "}\n"
-    )
-    safe = "".join(c if c.isalnum() or c in '-_' else '_' for c in mat_name) + ".hlsl"
-    return mat_name, safe, hlsl, base, rough, metal, tex_infos
+    """Extract full Principled BSDF: params, textures, and layered BSDF lobes."""
+    result = {
+        "name": "Default", "source": "Default.hlsl", "hlsl": "",
+        "params": [], "textures": [], "lobes": [],
+    }
+    if not (obj.material_slots and obj.material_slots[0].material):
+        return result
+    mat = obj.material_slots[0].material
+    result["name"] = mat.name
+    result["source"] = "".join(c if c.isalnum() or c in '-_' else '_' for c in mat.name) + ".hlsl"
+
+    bsdf = None
+    if mat.use_nodes:
+        for node in mat.node_tree.nodes:
+            if node.type == 'BSDF_PRINCIPLED':
+                bsdf = node
+                break
+
+    if not bsdf:
+        return result
+
+    links = mat.node_tree.links
+    sem_map = {
+        'Base Color': 'Albedo', 'Roughness': 'Roughness', 'Metallic': 'Metallic',
+        'Emission Color': 'Emission', 'Coat Weight': 'CoatWeight',
+        'Coat Roughness': 'CoatRoughness', 'Transmission Weight': 'Transmission',
+        'Subsurface Weight': 'Subsurface', 'Sheen Weight': 'Sheen',
+    }
+
+    # --- textures: trace Image Texture -> BSDF input (direct or via NormalMap) ---
+    for node in mat.node_tree.nodes:
+        if node.type != 'TEX_IMAGE' or not node.image:
+            continue
+        sem = None
+        for link in links:
+            if link.from_node != node:
+                continue
+            to = link.to_node
+            if to == bsdf and link.to_socket.name in sem_map:
+                sem = sem_map[link.to_socket.name]
+            elif to.type == 'NORMAL_MAP':
+                for l2 in links:
+                    if l2.from_node == to and l2.to_node == bsdf and l2.to_socket.name == 'Normal':
+                        sem = 'Normal'
+            if sem:
+                break
+        if not sem:
+            continue
+        img = node.image
+        src = bpy.path.abspath(img.filepath)
+        fn = os.path.basename(src) if src else (img.name + ".png")
+        if not fn.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tga', '.tif', '.tiff')):
+            fn += '.png'
+        dst = os.path.join(tex_dir, fn)
+        if src and os.path.isfile(src):
+            shutil.copyfile(src, dst)
+        elif img.size[0] > 0 and img.size[1] > 0:
+            img.filepath_raw = dst
+            img.file_format = 'PNG'
+            img.save()
+        else:
+            continue
+        result["textures"].append((sem, fn))
+
+    tex_sems = {s for s, _ in result["textures"]}
+    def val(name, default):
+        v = _input_value(bsdf, name, default)
+        if hasattr(v, '__len__'):
+            return list(v)
+        return float(v)
+
+    base = val('Base Color', (0.8, 0.8, 0.8, 1.0))
+    if 'Albedo' in tex_sems:
+        base = [1.0, 1.0, 1.0, 1.0]
+    rough = val('Roughness', 0.5)
+    if 'Roughness' in tex_sems:
+        rough = 1.0
+    metal = val('Metallic', 0.0)
+    if 'Metallic' in tex_sems:
+        metal = 1.0
+    coat = val('Coat Weight', 0.0)
+    coat_rough = val('Coat Roughness', 0.0)
+    emission = val('Emission Color', (0.0, 0.0, 0.0, 1.0))
+    emission_strength = val('Emission Strength', 0.0)
+    transmission = val('Transmission Weight', 0.0)
+    subsurface = val('Subsurface Weight', 0.0)
+    sheen = val('Sheen Weight', 0.0)
+    sheen_rough = val('Sheen Roughness', 0.0)
+    anisotropic = val('Anisotropic', 0.0)
+    ior = val('IOR', 1.5)
+    thinfilm = val('Thin Film Thickness', 0.0)
+    thinfilm_ior = val('Thin Film IOR', 1.3)
+    specular = val('Specular IOR Level', 0.5)
+
+    # --- params ---
+    def add_param(name, typ, value):
+        result["params"].append((name, typ, value))
+    add_param('BaseColor', 'float4', base)
+    add_param('Roughness', 'float', rough)
+    add_param('Metallic', 'float', metal)
+    if coat > 0:
+        add_param('CoatWeight', 'float', coat)
+        add_param('CoatRoughness', 'float', coat_rough)
+    if emission_strength > 0:
+        add_param('EmissionColor', 'float4', emission)
+        add_param('EmissionStrength', 'float', emission_strength)
+    if transmission > 0:
+        add_param('Transmission', 'float', transmission)
+    if subsurface > 0:
+        add_param('Subsurface', 'float', subsurface)
+    if sheen > 0:
+        add_param('SheenWeight', 'float', sheen)
+        add_param('SheenRoughness', 'float', sheen_rough)
+    if anisotropic > 0:
+        add_param('Anisotropic', 'float', anisotropic)
+    if thinfilm > 0:
+        add_param('ThinFilmThickness', 'float', thinfilm)
+        add_param('ThinFilmIOR', 'float', thinfilm_ior)
+    if specular != 0.5 or ior != 1.5:
+        add_param('IOR', 'float', ior)
+        add_param('Specular', 'float', specular)
+
+    # --- BSDF lobes (layer stack) ---
+    def add_lobe(ltype, weight, binds):
+        result["lobes"].append((ltype, max(0.0, min(1.0, weight)), binds))
+
+    binds_base = ['BaseColor'] + (['Albedo'] if 'Albedo' in tex_sems else [])
+    binds_spec = ['Metallic', 'Roughness'] + (['Normal'] if 'Normal' in tex_sems else [])
+    diffuse_w = max(0.0, 1.0 - metal - transmission)
+    if diffuse_w > 0.001:
+        add_lobe('diffuse', diffuse_w, binds_base)
+    if metal > 0.001:
+        add_lobe('metal', metal, binds_spec)
+    if transmission > 0.001:
+        add_lobe('transmission', transmission, ['Transmission'] + binds_base)
+    if coat > 0.001:
+        add_lobe('coat', coat, ['CoatWeight', 'CoatRoughness'])
+    if emission_strength > 0.001:
+        add_lobe('emissive', min(1.0, emission_strength), ['EmissionColor', 'EmissionStrength'])
+    if subsurface > 0.001:
+        add_lobe('subsurface', subsurface, ['Subsurface'] + binds_base)
+    if sheen > 0.001:
+        add_lobe('sheen', sheen, ['SheenWeight', 'SheenRoughness'])
+    if anisotropic > 0.001:
+        add_lobe('anisotropic', anisotropic, ['Anisotropic', 'Roughness'])
+    if thinfilm > 0.001:
+        add_lobe('thinfilm', min(1.0, thinfilm / 1000.0), ['ThinFilmThickness', 'ThinFilmIOR'])
+    if specular != 0.5 or ior != 1.5:
+        add_lobe('specular', min(1.0, abs(specular - 0.5) * 2.0), ['IOR', 'Specular'])
+
+    # --- HLSL source (verbatim, mirrors the declared layers) ---
+    lines = [
+        "// UNIFY BSDF material — exported from Blender Principled BSDF",
+        "struct SurfaceData { float3 BaseColor; float Roughness; float Metallic; float3 Normal;",
+        "                    float CoatWeight; float CoatRoughness; float3 EmissionColor;",
+        "                    float EmissionStrength; float Transmission; float Subsurface;",
+        "                    float SheenWeight; float SheenRoughness;",
+        "                    float Anisotropic; float IOR;",
+        "                    float ThinFilmThickness; float ThinFilmIOR; float Specular; };",
+        "struct BSDF { float3 Albedo; float Roughness; float Metallic; float3 Normal;",
+        "              float CoatWeight; float CoatRoughness; float3 Emission;",
+        "              float Transmission; float Subsurface;",
+        "              float SheenWeight; float SheenRoughness;",
+        "              float Anisotropic; float IOR;",
+        "              float ThinFilmThickness; float ThinFilmIOR; float Specular; };",
+        "BSDF PrincipledBSDF(in SurfaceData s) {",
+        "    BSDF b;",
+        "    b.Albedo = s.BaseColor; b.Roughness = s.Roughness; b.Metallic = s.Metallic;",
+        "    b.Normal = s.Normal;",
+        "    b.CoatWeight = s.CoatWeight; b.CoatRoughness = s.CoatRoughness;",
+        "    b.Emission = s.EmissionColor * s.EmissionStrength;",
+        "    b.Transmission = s.Transmission; b.Subsurface = s.Subsurface;",
+        "    b.SheenWeight = s.SheenWeight; b.SheenRoughness = s.SheenRoughness;",
+        "    b.Anisotropic = s.Anisotropic; b.IOR = s.IOR;",
+        "    b.ThinFilmThickness = s.ThinFilmThickness; b.ThinFilmIOR = s.ThinFilmIOR;",
+        "    b.Specular = s.Specular;",
+        "    return b;",
+        "}",
+        "void EvaluateSurface(in SurfaceData s, out BSDF bsdf) {",
+        "    bsdf = PrincipledBSDF(s);",
+        "}",
+    ]
+    result["hlsl"] = "\n".join(lines) + "\n"
+    return result
 
 
 def _collect_vec(fcurves, suffix, n):
@@ -254,27 +391,21 @@ def build_manifest(name, counts, mat, acc_entries):
         "mesh: \"%s\"\n  primitive: 0" % name.replace('"', ''),
         "node: \"%s\"\n  translation: 0 0 0\n  rotation: 0 0 0 1\n  scale: 1 1 1\n  mesh: 0" % name.replace('"', ''),
         "",
-        "material: \"%s\"" % mat[0].replace('"', ''),
-        "  source: \"%s\"" % mat[1],
-        "  param: BaseColor float4 %s" % " ".join(_f(x) for x in mat[3]),
-        "  param: Roughness float %s" % _f(mat[4]),
-        "  param: Metallic float %s" % _f(mat[5]),
+        "material: \"%s\"" % mat["name"].replace('"', ''),
+        "  source: \"%s\"" % mat["source"],
     ]
-    metal = float(mat[5])
-    binds0 = ["BaseColor"]
-    binds1 = ["Metallic", "Roughness"]
-    for sem, _ in mat[6]:
-        if sem == "Albedo":
-            binds0.append("Albedo")
-        elif sem == "Normal":
-            binds1.append("Normal")
-    lines += ["  bsdf: 0", "    type: diffuse", "    weight: %s" % _f(1.0 - metal)]
-    lines += ["    bind: %s" % b for b in binds0]
-    lines += ["  bsdf: 1", "    type: %s" % ("metal" if metal > 0.5 else "glossy"),
-              "    weight: %s" % _f(metal)]
-    lines += ["    bind: %s" % b for b in binds1]
+    for pname, ptype, pval in mat["params"]:
+        if ptype == "float4":
+            lines.append("  param: %s float4 %s" % (pname, " ".join(_f(x) for x in pval)))
+        else:
+            lines.append("  param: %s %s %s" % (pname, ptype, _f(pval)))
+    for i, (ltype, weight, binds) in enumerate(mat["lobes"]):
+        lines.append("  bsdf: %d" % i)
+        lines.append("    type: %s" % ltype)
+        lines.append("    weight: %s" % _f(weight))
+        lines += ["    bind: %s" % b for b in binds]
 
-    tex_infos = mat[6]
+    tex_infos = mat["textures"]
     if tex_infos:
         lines.append("")
         for i, (sem, fn) in enumerate(tex_infos):
@@ -389,8 +520,8 @@ def export_unify(filepath, cli_path=None):
 
         with open(os.path.join(tmp, "manifest.txt"), "w", encoding="utf-8") as f:
             f.write(manifest)
-        with open(os.path.join(tmp, "materials", mat[1]), "w", encoding="utf-8") as f:
-            f.write(mat[2])
+        with open(os.path.join(tmp, "materials", mat["source"]), "w", encoding="utf-8") as f:
+            f.write(mat["hlsl"])
 
         if not cli_path or not os.path.isfile(cli_path):
             raise RuntimeError("Set UNIFY CLI path in addon preferences (unify.exe)")

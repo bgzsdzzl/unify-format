@@ -112,6 +112,10 @@ static BSDFType parseBSDFType(const std::string& s) {
     if (s == "transmission") return BSDFType::Transmission;
     if (s == "coat") return BSDFType::Coat;
     if (s == "layered") return BSDFType::Layered;
+    if (s == "sheen") return BSDFType::Sheen;
+    if (s == "anisotropic") return BSDFType::Anisotropic;
+    if (s == "thinfilm") return BSDFType::ThinFilm;
+    if (s == "specular") return BSDFType::Specular;
     return BSDFType::Diffuse;
 }
 static const char* bsdfTypeName(BSDFType t) {
@@ -124,6 +128,10 @@ static const char* bsdfTypeName(BSDFType t) {
     case BSDFType::Transmission: return "transmission";
     case BSDFType::Coat: return "coat";
     case BSDFType::Layered: return "layered";
+    case BSDFType::Sheen: return "sheen";
+    case BSDFType::Anisotropic: return "anisotropic";
+    case BSDFType::ThinFilm: return "thinfilm";
+    case BSDFType::Specular: return "specular";
     default: return "diffuse";
     }
 }

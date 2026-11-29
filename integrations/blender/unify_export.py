@@ -52,27 +52,36 @@ def _write_u16(f, values):
 
 
 def gather_mesh(obj, depsgraph):
+    """Weld by (vertex, normal, UV) so smooth surfaces share vertices,
+    while UV seams and hard normals still split. This removes the 3x loop blowup."""
     ev = obj.evaluated_get(depsgraph)
     mesh = ev.to_mesh()
     try:
         mesh.calc_loop_triangles()
         uv_layer = mesh.uv_layers.active.data if mesh.uv_layers.active else None
         positions, normals, uvs, indices, sources = [], [], [], [], []
+        cache = {}
         counter = 0
         for tri in mesh.loop_triangles:
             for li in tri.loops:
                 vi = mesh.loops[li].vertex_index
                 v = mesh.vertices[vi]
-                positions.extend([v.co.x, v.co.y, v.co.z])
-                normals.extend([v.normal.x, v.normal.y, v.normal.z])
-                if uv_layer:
-                    uv = uv_layer[li].uv
-                    uvs.extend([uv.x, uv.y])
-                else:
-                    uvs.extend([0.0, 0.0])
-                indices.append(counter)
-                sources.append(vi)
-                counter += 1
+                n = (v.normal.x, v.normal.y, v.normal.z)
+                uv = (uv_layer[li].uv.x, uv_layer[li].uv.y) if uv_layer else (0.0, 0.0)
+                # quantize to merge near-identical loop attributes at shared verts
+                key = (vi,
+                       round(n[0], 4), round(n[1], 4), round(n[2], 4),
+                       round(uv[0], 5), round(uv[1], 5))
+                idx = cache.get(key)
+                if idx is None:
+                    idx = counter
+                    cache[key] = idx
+                    positions.extend([v.co.x, v.co.y, v.co.z])
+                    normals.extend([n[0], n[1], n[2]])
+                    uvs.extend([uv[0], uv[1]])
+                    sources.append(vi)
+                    counter += 1
+                indices.append(idx)
         return positions, normals, uvs, indices, counter, sources
     finally:
         ev.to_mesh_clear()

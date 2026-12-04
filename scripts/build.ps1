@@ -11,6 +11,10 @@ $vcvars = Join-Path $install 'VC\Auxiliary\Build\vcvars64.bat'
 if (!(Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
 
 $sources = Get-ChildItem (Join-Path $proj 'src') -Filter *.cpp | ForEach-Object { '"' + $_.FullName + '"' }
+$lzmaC = Join-Path $proj 'third_party\lzma\C'
+$lzmaNames = @('LzmaLib','LzmaEnc','LzmaDec','LzFind','LzFindMt','LzFindOpt','Threads','CpuArch','7zCrc','7zCrcOpt','Alloc')
+$lzmaSources = $lzmaNames | ForEach-Object { '"' + (Join-Path $lzmaC "$_.c") + '"' }
+$lzmaStr = $lzmaSources -join ' '
 $sourcesStr = $sources -join ' '
 $inc = Join-Path $proj 'include'
 $third = Join-Path $proj 'third_party'
@@ -20,7 +24,7 @@ $exe = Join-Path $build 'unify.exe'
 $bat = @"
 @echo off
 call "$vcvars"
-cl /nologo /std:c++17 /EHsc /O2 /I"$inc" /I"$third" /Fo"$build\\" $sourcesStr "$cli" /Fe:"$exe"
+cl /nologo /std:c++17 /EHsc /O2 /I"$inc" /I"$third" /I"$lzmaC" /Fo"$build\\" $sourcesStr $lzmaStr "$cli" /Fe:"$exe"
 exit /b %ERRORLEVEL%
 "@
 $batPath = Join-Path $env:TEMP 'unify_build.bat'
@@ -63,7 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw "info rigged failed" }
 # SDK example: compile and run a host-style adapter integration
 $sdkExample = Join-Path $proj 'examples\sdk_hello\main.cpp'
 $sdkExe = Join-Path $build 'sdk_hello.exe'
-& cmd.exe /c "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /O2 /I`"$inc`" /I`"$third`" /Fo`"$build\\`" $sourcesStr `"$sdkExample`" /Fe:`"$sdkExe`""
+& cmd.exe /c "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /O2 /I`"$inc`" /I`"$third`" /I`"$lzmaC`" /Fo`"$build\\`" $sourcesStr $lzmaStr `"$sdkExample`" /Fe:`"$sdkExe`""
 if ($LASTEXITCODE -ne 0) { throw "sdk example compile failed" }
 $sdkIn = Join-Path $build 'sdk_tri.mymesh'
 $sdkOut = Join-Path $build 'sdk_tri.unify'

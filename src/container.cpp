@@ -1,6 +1,7 @@
 #include "unify/unify.h"
 #include <fstream>
 #include <iterator>
+#include <vector>
 
 namespace unify {
 
@@ -51,21 +52,44 @@ bool writeContainer(const std::string& path, const std::vector<Section>& section
     put16(out, 0);
     put32(out, uint32_t(sections.size()));
 
+    // Pack each section; try LZMA and keep it only if smaller. Fully reversible (lossless).
+    std::vector<std::vector<uint8_t>> packed(sections.size());
+    std::vector<uint16_t> compFlag(sections.size(), 0);
+    std::vector<uint32_t> crcs(sections.size(), 0);
+    for (size_t i = 0; i < sections.size(); ++i) {
+        const auto& s = sections[i];
+        crcs[i] = crc32(s.data);
+        std::vector<uint8_t> comp, props;
+        if (!s.data.empty() && lzmaCompress(s.data.data(), s.data.size(), comp, props)) {
+            std::vector<uint8_t> wrapped;
+            uint32_t orig = uint32_t(s.data.size());
+            for (int k = 0; k < 4; ++k) wrapped.push_back(uint8_t((orig >> (k * 8)) & 0xFF));
+            wrapped.insert(wrapped.end(), props.begin(), props.end());
+            wrapped.insert(wrapped.end(), comp.begin(), comp.end());
+            if (wrapped.size() < s.data.size()) {
+                packed[i] = std::move(wrapped);
+                compFlag[i] = kCompressionLZMA;
+                continue;
+            }
+        }
+        packed[i] = s.data;
+        compFlag[i] = 0;
+    }
+
     uint32_t offset = 16 + uint32_t(20 * sections.size());
     std::vector<uint8_t> table;
-    for (const auto& s : sections) {
-        uint32_t size = uint32_t(s.data.size());
-        uint32_t crc = crc32(s.data);
-        put16(table, s.id);
-        put16(table, 0);
+    for (size_t i = 0; i < sections.size(); ++i) {
+        uint32_t size = uint32_t(packed[i].size());
+        put16(table, sections[i].id);
+        put16(table, compFlag[i]);
         put32(table, offset);
         put32(table, size);
-        put32(table, crc);
+        put32(table, crcs[i]);
         put32(table, 0); // reserved, 20-byte entry
         offset += size;
     }
     out.insert(out.end(), table.begin(), table.end());
-    for (const auto& s : sections) out.insert(out.end(), s.data.begin(), s.data.end());
+    for (const auto& p : packed) out.insert(out.end(), p.begin(), p.end());
     put32(out, crc32(out.data(), out.size()));
 
     std::ofstream f(path, std::ios::binary);
@@ -99,14 +123,25 @@ bool readContainer(const std::string& path, std::vector<Section>& sections, std:
     for (uint32_t i = 0; i < n; ++i) {
         const uint8_t* t = buf.data() + 16 + size_t(i) * 20;
         uint16_t id = get16(t);
+        uint16_t comp = get16(t + 2);
         uint32_t off = get32(t + 4);
         uint32_t size = get32(t + 8);
         uint32_t crc = get32(t + 12);
         if (size_t(off) + size > buf.size() - 4) { err = "section out of range"; return false; }
-        if (crc32(buf.data() + off, size) != crc) { err = "section CRC mismatch"; return false; }
         Section s;
         s.id = id;
-        s.data.assign(buf.begin() + off, buf.begin() + off + size);
+        if (comp == kCompressionLZMA) {
+            if (size < 4 + 5) { err = "bad compressed section"; return false; }
+            const uint8_t* p = buf.data() + off;
+            uint32_t orig = uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+            const uint8_t* props = p + 4;
+            if (!lzmaDecompress(p + 4 + 5, size - 4 - 5, props, 5, orig, s.data)) {
+                err = "section LZMA decompression failed"; return false;
+            }
+        } else {
+            s.data.assign(buf.begin() + off, buf.begin() + off + size);
+        }
+        if (crc32(s.data) != crc) { err = "section CRC mismatch"; return false; }
         sections.push_back(std::move(s));
     }
     return true;

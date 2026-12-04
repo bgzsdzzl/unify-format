@@ -185,6 +185,12 @@ bool compressTextureToKTX2(const std::vector<uint8_t>& src,
 bool generateShaderVariants(const Material& mat, std::vector<ShaderVariant>& out,
                             std::string& err);
 
+constexpr uint16_t kCompressionLZMA = 1;
+bool lzmaCompress(const uint8_t* in, size_t len, std::vector<uint8_t>& out,
+                  std::vector<uint8_t>& propsOut);
+bool lzmaDecompress(const uint8_t* in, size_t len, const uint8_t* props, size_t propsSize,
+                    size_t origLen, std::vector<uint8_t>& out);
+
 bool packDirectory(const std::string& dir, const std::string& out, std::string& err);
 bool unpackContainer(const std::string& in, const std::string& dir, std::string& err);
 bool validateDocument(const Document& doc, std::vector<std::string>& errors);

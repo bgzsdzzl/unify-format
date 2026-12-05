@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 bgzsdzzl
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Lightweight integration for projects that don't use add_subdirectory.
 #   include(path/to/unify/cmake/unify.cmake)
 #   target_sources(my_app PRIVATE ${UNIFY_SOURCES})

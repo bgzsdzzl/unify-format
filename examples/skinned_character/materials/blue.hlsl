@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 bgzsdzzl
+// SPDX-License-Identifier: LGPL-3.0-or-later
 
 // UNIFY BSDF material — HLSL style. Stored verbatim, compiled by the target engine.
 struct SurfaceData {

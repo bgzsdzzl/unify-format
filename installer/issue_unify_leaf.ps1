@@ -50,7 +50,7 @@ Set-Content -Path (Join-Path $work 'pfx.pass') -Value $pass -NoNewline
 & $ossl pkcs12 -export -inkey $leafKey -in $leafCrt -certfile $rootCer -out $leafPfx -passout "pass:$pass"
 
 # base64 PFX；存 Secret UNIFY_CODESIGN_PFX_B64
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($leafPfx)) | Set-Content -Path (Join-Path $work 'pfx.b64') -NoNewline
+[IO.File]::WriteAllText((Join-Path $work 'pfx.b64'), [Convert]::ToBase64String([IO.File]::ReadAllBytes($leafPfx)))
 
 Write-Host "leaf crt -> $leafCrt"
 Write-Host "PFX -> $leafPfx ; base64 -> $(Join-Path $work 'pfx.b64') ; pass -> $(Join-Path $work 'pfx.pass')"

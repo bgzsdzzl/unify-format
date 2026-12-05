@@ -23,9 +23,11 @@ try {
     # robust base64: trim whitespace, support URL-safe, re-pad, or read from file path
     $b64 = $PfxB64.Trim()
     if((Test-Path -LiteralPath $b64 -ErrorAction SilentlyContinue)){ $b64 = ([IO.File]::ReadAllText($b64)).Trim() }
-    $b64 = ($b64 -replace '\s','') -replace '-','+' -replace '_','/'
+    $b64 = (($b64 -replace '\s','') -replace '-','+' -replace '_','/') -replace '[^A-Za-z0-9+/=]',''
     switch($b64.Length % 4){ 2 { $b64 += '==' } 3 { $b64 += '=' } }
-    [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($b64))
+    try { $pfxBytes = [Convert]::FromBase64String($b64) }
+    catch { throw "UNIFY_CODESIGN_PFX_B64 不是合法 base64（len=$($b64.Length)）。请复制 pfx.b64 整个单行内容（不要加引号/路径/多余字符）。$($_.Exception.Message)" }
+    [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
         $pfxPath, $PfxPass,
         [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable)

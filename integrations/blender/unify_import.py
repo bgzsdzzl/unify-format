@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 bgzsdzzl
+# SPDX-License-Identifier: LGPL-3.0-or-later
 bl_info = {
     "name": "UNIFY Importer",
     "blender": (3, 0, 0),

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 bgzsdzzl
+# SPDX-License-Identifier: LGPL-3.0-or-later
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $proj = Split-Path -Parent $root

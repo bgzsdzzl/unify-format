@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 bgzsdzzl
+# SPDX-License-Identifier: LGPL-3.0-or-later
 import unreal
 
 path = "F:/UNIFY/build/rigged.unify"

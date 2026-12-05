@@ -24,7 +24,7 @@ target_include_directories(my_app PRIVATE ${UNIFY_INCLUDE_DIR} ${UNIFY_THIRD_PAR
 ## 2. 高层 API（不需要特化时直接用）
 
 ```cpp
-#include "unify/sdk.h"
+#include "unify/sdk.h"`n// Skinning v2 (UNIFY 0.2): N-bone + DQS + repair + compact weights`n// #include "unify/skinning.h"`n// unify::kSectionSkinning=7; unify::SkinningV2 / buildSkinningV2 / serializeSkinningV2 / blendDQ / dqsTransformPoint
 
 std::string err;
 unify::Document doc = unify::sdk::load("scene.unify", err);   // 读

@@ -267,7 +267,7 @@ unify shaders <file> <outdir>   导出 raster + raytrace 两套 HLSL
 
 - **不做 HLSL 编译器**（只存源码 + 结构校验 + 生成双后端 `.hlsl`；编译/链接留给宿主引擎）。
 - **容器 LZMA 无损，但纹理可选 KTX2/ETC1S 有损**；PNG 默认无损；两者都**仅在不增大时采用**；`format=1` 原始字节始终可选。**不要声称全文件纯无损**，要区分“容器无损”与“可选有损纹理”。
-- **蒙皮权重已交换**（每顶点 4 bone + 4 weight）；**不保证跨引擎物理/绑定实现完全一致**，逆绑定矩阵可按目标重算。（旧 spec §10“蒙皮权重不交换”已废弃。）
+- **蒙皮权重已交换**：v1 每顶点 4 bone + 4 weight；**Skinning v2（UNIFY 0.2）N-bone + DQS + 修复 + uint16 可选**（§5.1）；**不保证跨引擎物理/绑定实现完全一致**，逆绑定矩阵可按目标重算。（旧 spec §10“蒙皮权重不交换”已废弃。）
 - **零必需第三方（核心）**；PNG 用公共领域 stb（`third_party/stb`）；容器压缩用公共领域 **LZMA SDK**（`third_party/lzma`）；KTX2 用 KTX-Software **独立二进制 `toktx`/`ktx`**（Apache-2.0，**不静态链进 UNIFY**，`third_party/ktx/bin`，仅可选路径需要）。
 - C++17，跨边界全部扁平 POD + 显式小端；`version=1`，**无向后兼容保证**。
 - spec §1 旧描述（16 字节表项 / 无 comp / 无 LZMA / `reserved u16`）已**与代码不符，本版更正**为 **20 字节表项 + comp u16 + reserved u32 + 每段 LZMA**。

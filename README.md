@@ -2,7 +2,7 @@
   <img src="assets/unify_logo.svg" alt="UNIFY" width="520" />
 </p>
 
-统一资产交换格式 v0.1：**几何 + BSDF 材质 + 骨骼 + 蒙皮权重 + 动画 + 纹理**装进一个文件；材质以 HLSL 风格源码保存（可手写、可 diff、可版本控制），BSDF 语义直接声明成层栈，目标端不必从源码猜。C++17，可嵌入主项目。
+统一资产交换格式 v0.2：**几何 + BSDF 材质 + 骨骼 + 蒙皮权重 + 动画 + 纹理**装进一个文件；材质以 HLSL 风格源码保存（可手写、可 diff、可版本控制），BSDF 语义直接声明成层栈，目标端不必从源码猜。C++17，可嵌入主项目。
 
 ## 特性
 
@@ -10,7 +10,7 @@
 - **材质**：HLSL 源码原样存 + 参数表 + 纹理 + **BSDF 层栈**（diffuse/glossy/glass/metal/subsurface/emissive/transmission/coat/layered/sheen/anisotropic/thinfilm/specular）
 - **混合着色器**：按层栈生成能量守恒的 HLSL，编译期 permutation（full/lite × raster/raytrace），零权重层静态剔除
 - **纹理**：默认 PNG（只在更小时替换），可选 KTX2/ETC1S
-- **骨骼动画**：joints + 逆绑定矩阵 + 每顶点最多 4 权重 + 关键帧通道
+- **骨骼动画**：joints + 逆绑定矩阵 + 关键帧通道；**v1 每顶点 4 权重** + **Skinning v2（0.2）N-bone + 双四元数 DQS + 权重诊断/修复 + Float32 无损/UInt16 量化 + LZMA**（见 docs/spec.md §5.1；`include/unify/skinning.h`，`kSectionSkinning=7`）
 - **SDK**：`IAssetAdapter` 四个回调即可让自有资产类型进/出 UNIFY，CMake `add_subdirectory` 直接嵌入
 
 ## 目录

@@ -91,12 +91,15 @@ target_link_libraries(my_app PRIVATE unify_sdk)
 
 实现 `IAssetAdapter` 的四个方法注册进 `Pipeline`，或用高层 API `sdk::load/save/validate`。详见 `docs/SDK.md`。
 
-## 与 glTF 对比（实测 Suzanne + 9 层材质 + 3 张 512² 贴图）
+## 与 glTF / FBX 对比（实测 Suzanne + 9 层材质 + 3 张 512² 贴图，含内嵌贴图）
 
-| | GLB | UNIFY |
-|---|---|---|
-| 大小 | 1,616,656 B | **897,156 B（-45%）** |
-| subsurface / thinfilm 层 | 无标准扩展，丢失 | 完整保留 |
-| 层栈/权重 | 固定 PBR 模型 | 任意层栈 + 权重 + 编译期 shader 变体 |
+| | GLB | FBX (embedded) | UNIFY (+LZMA) |
+|---|---|---|---|
+| 大小 | 1,616,656 B | 930,044 B | **713,662 B** |
+| subsurface / thinfilm 层 | 无标准扩展，丢失 | 非标准属性，跨工具不保证 | 完整保留 |
+| 层栈/权重 | 固定 PBR 模型 | 非 BSDF 语义 | 任意层栈 + 权重 + 编译期 shader 变体 |
+| 着色源码 | 无 | 无 | HLSL 原样 + 生成变体 |
 
-详见 `docs/spec.md`、`scripts/make_compare_model.py`。
+FBX 尺寸取 `embed_textures=True + path_mode=COPY` 内嵌版本；不内嵌贴图时 FBX 仅 408,172 B，但纹理留外部文件。
+
+详见 `docs/spec.md`、`scripts/make_compare_model.py`、`scripts/fbx_compare.py`。

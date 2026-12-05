@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bgzsdzzl
 # SPDX-License-Identifier: LGPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(unify LANGUAGES CXX C)
+project(unify VERSION 0.1.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,6 +55,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(unify_cli "${UNIFY_ROOT}/cli/main.cpp")
     target_link_libraries(unify_cli PRIVATE unify_core)
     set_target_properties(unify_cli PROPERTIES OUTPUT_NAME unify)
+    if(WIN32 AND MSVC)
+        target_sources(unify_cli PRIVATE "${UNIFY_ROOT}/cli/version.rc")
+    endif()
 endif()
 
 # Convenience function for host projects without add_subdirectory:

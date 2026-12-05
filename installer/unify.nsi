@@ -36,6 +36,22 @@
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "${OUT_FILE}"
+
+; ---------- exe 详细信息（Properties → Details / VERSIONINFO）----------
+!ifndef VI_VERSION
+  !define VI_VERSION "0.1.0.0"
+!endif
+VIProductVersion "${VI_VERSION}"
+VIFileVersion "${VI_VERSION}"
+VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey "FileDescription" "${PRODUCT_NAME} Setup"
+VIAddVersionKey "CompanyName" "${PRODUCT_PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 bgzsdzzl; LGPL-3.0-or-later + UNIFY Static Linking Exception"
+VIAddVersionKey "FileVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey "OriginalFilename" "${OUT_FILE}"
+VIAddVersionKey "InternalName" "UNIFY-Setup"
+VIAddVersionKey "Comments" "${PRODUCT_NAME} Windows installer (NSIS MUI2 + logo)"
 InstallDir "$PROGRAMFILES\UNIFY"
 InstallDirRegKey HKCU "Software\${PRODUCT_NAME}" ""
 RequestExecutionLevel admin

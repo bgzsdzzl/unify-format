@@ -105,7 +105,6 @@ jobs:
           UNIFY_CODESIGN_PFX_PASS: ${{ secrets.UNIFY_CODESIGN_PFX_PASS }}
           UNIFY_TSA_KEY_B64: ${{ secrets.UNIFY_TSA_KEY_B64 }}
           UNIFY_TSA_CERT_B64: ${{ secrets.UNIFY_TSA_CERT_B64 }}
-          UNIFY_CODESIGN_PFX_PASS: ${{ secrets.UNIFY_CODESIGN_PFX_PASS }}
 
       - name: Publish root CA cert for one-time trust
         shell: pwsh

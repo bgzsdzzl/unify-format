@@ -1,4 +1,6 @@
-# UNIFY
+<p align="center">
+  <img src="assets/unify_logo.svg" alt="UNIFY" width="520" />
+</p>
 
 统一资产交换格式 v0.1：**几何 + BSDF 材质 + 骨骼 + 蒙皮权重 + 动画 + 纹理**装进一个文件；材质以 HLSL 风格源码保存（可手写、可 diff、可版本控制），BSDF 语义直接声明成层栈，目标端不必从源码猜。C++17，可嵌入主项目。
 

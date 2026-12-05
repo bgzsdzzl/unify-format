@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="760" height="300" viewBox="0 0 760 300"
+     role="img" aria-label="UNIFY — italic dark gradient, letters slightly merging">
+
+  <title>UNIFY</title>
+
+  <defs>
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0"   stop-color="#1e1b4b"/>
+      <stop offset="0.5" stop-color="#4c1d95"/>
+      <stop offset="1"   stop-color="#0f766e"/>
+    </linearGradient>
+
+    <filter id="gooey" x="-20%" y="-30%" width="140%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur"/>
+      <feColorMatrix in="blur" type="matrix"
+                     values="1 0 0 0 0
+                             0 1 0 0 0
+                             0 0 1 0 0
+                             0 0 0 18 -9" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(380,165) skewX(-14)">
+    <text x="0" y="0"
+          text-anchor="middle"
+          font-family="ui-sans-serif, system-ui, 'Segoe UI', Arial, sans-serif"
+          font-weight="800"
+          font-size="150"
+          letter-spacing="-8"
+          fill="url(#grad)"
+          filter="url(#gooey)">UNIFY</text>
+  </g>
+
+</svg>

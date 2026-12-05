@@ -3,6 +3,7 @@
 #include "unify/unify.h"
 #include <fstream>
 #include <sstream>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 
@@ -58,6 +59,14 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     }
     doc.resourceBlob = std::move(res);
 
+    // optional Skinning v2 additive section: `skinning.bin` = serializeSkinningV2(...)
+    std::vector<uint8_t> skinBlob;
+    if (fs::exists(root / "skinning.bin") && readBytes(root / "skinning.bin", skinBlob)) {
+        bool ok = false;
+        doc.skinningV2 = deserializeSkinningV2(skinBlob, &ok);
+        doc.hasSkinningV2 = ok;
+    }
+
     for (auto& m : doc.materials) {
         if (m.source.empty()) { err = "material '" + m.name + "' has no source"; return false; }
         fs::path src = root / "materials" / m.source;
@@ -102,6 +111,7 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     sections.push_back({ kSectionResources, encodeResources(doc) });
     sections.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     sections.push_back({ kSectionAnimation, encodeAnimation(doc) });
+    if (doc.hasSkinningV2) sections.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
     return writeContainer(out, sections, err);
 }
 
@@ -125,6 +135,11 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     if (sk && !decodeSkeleton(sk->data, doc, err)) return false;
     const Section* sa = findSection(sections, kSectionAnimation);
     if (sa && !decodeAnimation(sa->data, doc, err)) return false;
+    if (const Section* sw = findSection(sections, kSectionSkinning)) {
+        bool ok = false;
+        doc.skinningV2 = deserializeSkinningV2(sw->data, &ok);
+        doc.hasSkinningV2 = ok;
+    }
 
     // PNG-compressed resources are unpacked with a .png name; keep the manifest in sync.
     for (auto& r : doc.resources) {
@@ -151,6 +166,7 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     fs::create_directories(root / "materials", ec);
     if (!writeText(root / "manifest.txt", emitManifest(doc))) { err = "failed to write manifest.txt"; return false; }
     if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
+    if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
     if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
         err = "failed to write resources.bin"; return false;
     }
@@ -280,6 +296,32 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
             if (size_t(c.sampler) >= a.samplers.size())
                 errors.push_back("animation " + std::to_string(i) + ": channel " + std::to_string(k) + " bad sampler");
         }
+    }
+    // Skinning v2 validation (kSectionSkinning=7)
+    if (doc.hasSkinningV2) {
+        const SkinningV2& s = doc.skinningV2;
+        uint32_t vc = s.vertexOffsets.empty() ? 0u : uint32_t(s.vertexOffsets.size() - 1);
+        if (s.vertexOffsets.empty() || s.vertexOffsets.front() != 0u)
+            errors.push_back("skinning-v2: vertexOffsets must start at 0");
+        if (!s.vertexOffsets.empty() && s.vertexOffsets.back() != uint32_t(s.influences.size()))
+            errors.push_back("skinning-v2: vertexOffsets.back != influences.size");
+        for (size_t v = 0; v + 1 < s.vertexOffsets.size(); ++v) {
+            uint32_t a = s.vertexOffsets[v], b = s.vertexOffsets[v + 1];
+            if (a > b || b > s.influences.size()) { errors.push_back("skinning-v2: vertex " + std::to_string(v) + " bad offsets"); continue; }
+            double sum = 0.0; float lastW = 1e30f; bool sorted = true;
+            for (uint32_t i = a; i < b; ++i) {
+                const SkinningInfluence& inf = s.influences[i];
+                if (inf.joint >= s.jointCount) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " joint out of range");
+                if (!std::isfinite(inf.weight) || inf.weight < 0.0f) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " bad weight");
+                sum += inf.weight;
+                if (inf.weight > lastW + 1e-6f) sorted = false;
+                lastW = inf.weight;
+            }
+            if (std::fabs(sum - 1.0) > 1e-4 && b > a) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " weights not normalized");
+            if (!sorted) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " not sorted");
+            if (s.maxInfluences != 0 && (b - a) > s.maxInfluences) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " exceeds maxInfluences");
+        }
+        (void)vc;
     }
     return errors.empty();
 }

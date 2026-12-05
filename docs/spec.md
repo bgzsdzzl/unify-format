@@ -53,7 +53,7 @@ offset 16  段表    n × 20B（**20 字节**，不是 16）：
 
 ### 1.2 段 ID
 
-`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制），`7=skinning-v2`（**可选 additive**，见 §5.1；`unify::kSectionSkinning`）。
+`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制），`7=skinning-v2`（**可选 additive**，见 §5.1；`unify::kSectionSkinning` + `Document::hasSkinningV2` + `sdk::load/save` + `unify pack/unpack` + `unify validate` + `unify skin-upgrade`）。
 
 ---
 
@@ -147,7 +147,7 @@ for each skin:
 
 ### 5.1 Skinning v2（`kSectionSkinning=7`，UNIFY 0.2）
 
-**API**：`include/unify/skinning.h` + `src/skinning.cpp`（`unify_core`），`unify::SkinningV2`。
+**API**：`include/unify/skinning.h` + `src/skinning.cpp`（`unify_core`），`unify::SkinningV2`；**已接进 `unify::Document::skinningV2/hasSkinningV2` + `sdk::load/save` + `unify pack/unpack`（`skinning.bin`）+ `unify validate` + `unify skin-upgrade <in> <out> [N] [lbs|dqs] [f32|u16]`（v1→v2 + re-normalize + trim + DQS）**。
 
 - **N-bone**：每顶点**任意 N 个** `SkinningInfluence{uint16 joint; float weight;}`，稀疏 `vertexOffsets` + 连续 `influences`；`maxInfluences=4` 兼容、`=N`、`=0` 不限；不再 `uint16x4` 硬限。`maxInfluencesPerVertex`/`min`/`avg`/`jointsUsed`。
 - **蒙皮模式**：`SkinningMode::LBS` / `SkinningMode::DQS`（**双四元数** `unify::DualQuaternion`、`makeDualQuaternion`、`blendDQ`(hemisphere)、`dqsTransformPoint`；LBS 仍可用）。

@@ -42,6 +42,11 @@ Document load(const std::string& path, std::string& err) {
         const Section* s = findSection(secs, kSectionResources);
         if (s && !decodeResources(s->data, doc, err)) return doc;
     }
+    if (const Section* s = findSection(secs, kSectionSkinning)) {
+        bool ok = false;
+        doc.skinningV2 = deserializeSkinningV2(s->data, &ok);
+        doc.hasSkinningV2 = ok;
+    }
     return doc;
 }
 
@@ -54,6 +59,7 @@ bool save(const Document& doc, const std::string& path, std::string& err) {
     secs.push_back({ kSectionResources, encodeResources(doc) });
     secs.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     secs.push_back({ kSectionAnimation, encodeAnimation(doc) });
+    if (doc.hasSkinningV2) secs.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
     return writeContainer(path, secs, err);
 }
 

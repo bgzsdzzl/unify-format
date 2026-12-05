@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include "unify/skinning.h"
 
 namespace unify {
 
@@ -152,6 +153,9 @@ struct Document {
     std::vector<Resource> resources;
     std::vector<uint8_t> geometryBlob;
     std::vector<uint8_t> resourceBlob;
+    // Skinning v2 (UNIFY 0.2.1): optional additive `kSectionSkinning=7`
+    SkinningV2 skinningV2;
+    bool hasSkinningV2 = false;
 };
 
 struct Section {

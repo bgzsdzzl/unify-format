@@ -39,7 +39,7 @@ OutFile "${OUT_FILE}"
 
 ; ---------- exe 详细信息（Properties → Details / VERSIONINFO）----------
 !ifndef VI_VERSION
-  !define VI_VERSION "0.2.0.0"
+  !define VI_VERSION "0.2.1.0"
 !endif
 VIProductVersion "${VI_VERSION}"
 VIFileVersion "${VI_VERSION}"

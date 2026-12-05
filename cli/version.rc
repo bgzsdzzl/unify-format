@@ -3,8 +3,8 @@
 // Windows VERSIONINFO for unify.exe (Properties -> Details)
 
 1 VERSIONINFO
-FILEVERSION     0,1,0,0
-PRODUCTVERSION  0,1,0,0
+FILEVERSION     0,2,0,0
+PRODUCTVERSION  0,2,0,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -17,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "UNIFY\0"
             VALUE "FileDescription",  "UNIFY command-line tool\0"
-            VALUE "FileVersion",      "0.1.0.0\0"
+            VALUE "FileVersion",      "0.2.0.0\0"
             VALUE "InternalName",     "unify\0"
             VALUE "LegalCopyright",   "Copyright 2026 bgzsdzzl; LGPL-3.0-or-later + UNIFY Static Linking Exception\0"
             VALUE "OriginalFilename", "unify.exe\0"
             VALUE "ProductName",      "UNIFY\0"
-            VALUE "ProductVersion",   "0.1.0\0"
+            VALUE "ProductVersion",   "0.2.0\0"
             VALUE "Comments",         "UNIFY unified asset exchange format CLI\0"
         END
     END

@@ -53,7 +53,7 @@ offset 16  段表    n × 20B（**20 字节**，不是 16）：
 
 ### 1.2 段 ID
 
-`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制）。
+`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制），`7=skinning-v2`（**可选 additive**，见 §5.1；`unify::kSectionSkinning`）。
 
 ---
 
@@ -143,6 +143,18 @@ for each skin:
 - 走 **geometry accessor**：每顶点 `jointsAccessor` = **`uint16x4`**（4 个 bone index），`weightsAccessor` = **`float4`**（4 个权重，前 4 槽按权重降序）。
 - `skin.joints` 把 bone index 映射到 `joint[]`；两套数据**各自连续存放，不能交错**。
 - `jointsAccessor`/`weightsAccessor` 可为 `0xFFFFFFFF` 表示无。
+- **保留** v1 4-bone 作为 baseline；v2 用 §5.1 加 N-bone + DQS + repair，不破坏 v1。
+
+### 5.1 Skinning v2（`kSectionSkinning=7`，UNIFY 0.2）
+
+**API**：`include/unify/skinning.h` + `src/skinning.cpp`（`unify_core`），`unify::SkinningV2`。
+
+- **N-bone**：每顶点**任意 N 个** `SkinningInfluence{uint16 joint; float weight;}`，稀疏 `vertexOffsets` + 连续 `influences`；`maxInfluences=4` 兼容、`=N`、`=0` 不限；不再 `uint16x4` 硬限。`maxInfluencesPerVertex`/`min`/`avg`/`jointsUsed`。
+- **蒙皮模式**：`SkinningMode::LBS` / `SkinningMode::DQS`（**双四元数** `unify::DualQuaternion`、`makeDualQuaternion`、`blendDQ`(hemisphere)、`dqsTransformPoint`；LBS 仍可用）。
+- **权重修复 `sanitizeVertex`**：丢 `NaN/Inf/<=0`、丢非法 joint、合并重复 joint、按权重降序（tie joint 升序）、trim 到 N、**重归一化 sum=1**；空顶点保留。
+- **尺寸可观**：`WeightFormat::Float32`（无损）或 `WeightFormat::UInt16`（**归一化 quantized `sum=65535`**，反归一化），叠加容器每段 LZMA。`serializeSkinningV2`/`deserializeSkinningV2`；`analyzeSkinningV2` `estimatedBinaryBytes`。v1 4-bone 24B/vertex baseline；v2 sparse 平均 <N 常更小；UInt16 比 Float32 省。
+- **校验/修复**：`unify::buildSkinningV2` + `SkinningStats`（invalidJoints/droppedInfluences/zeroWeightsRemoved/renormalizedVertices/nonNormalizedVertices）。
+- **测试**：`tests/skinning_v2_test.cpp`（N + sanitize + DQS identity/translation + quantization + serialize + size）。
 
 manifest（三级缩进）：
 
@@ -231,6 +243,7 @@ resource: 0
 - animation：sampler time/value accessor 存在且 time 为 `float`；`targetJoint`/`sampler` 索引合法。
 - material `texture` 引用的 resource 索引必须存在；每个资源 CRC32 匹配。
 - skin 的 `jointsAccessor` 必须 `uint16x4`，`weightsAccessor` 必须 `float4`，且索引存在。
+- `kSectionSkinning=7`（Skinning v2）：magic + mode + weightFormat + maxInfluences + jointCount + vertexOffsets + influences；joint < jointCount；sum=1（Float32）/ sum=65535 再归一化（UInt16）；N≤...；见 §5.1。
 
 ---
 

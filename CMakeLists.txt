@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bgzsdzzl
 # SPDX-License-Identifier: LGPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(unify VERSION 0.1.0 LANGUAGES CXX C)
+project(unify VERSION 0.2.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,7 @@ set(UNIFY_SOURCES
     "${UNIFY_ROOT}/src/sdk.cpp"
     "${UNIFY_ROOT}/src/shader_gen.cpp"
     "${UNIFY_ROOT}/src/compression.cpp"
+    "${UNIFY_ROOT}/src/skinning.cpp"
 )
 
 # LZMA SDK (public domain, C source) — lossless LZMA1 used by container compression
@@ -58,6 +59,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     if(WIN32 AND MSVC)
         target_sources(unify_cli PRIVATE "${UNIFY_ROOT}/cli/version.rc")
     endif()
+
+# skinning v2 test
+if(EXISTS "${UNIFY_ROOT}/tests/skinning_v2_test.cpp")
+    add_executable(skinning_v2_test "${UNIFY_ROOT}/tests/skinning_v2_test.cpp")
+    target_link_libraries(skinning_v2_test PRIVATE unify_core)
+endif()
 endif()
 
 # Convenience function for host projects without add_subdirectory:

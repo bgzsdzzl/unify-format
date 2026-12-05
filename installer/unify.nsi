@@ -8,7 +8,7 @@
 ;   makensis /DPRODUCT_VERSION=0.1 /DSTAGE_DIR=...\stage /DOUT_FILE=UNIFY-Setup-0.1.exe installer\unify.nsi
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.1"
+  !define PRODUCT_VERSION "0.2"
 !endif
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "UNIFY"
@@ -39,7 +39,7 @@ OutFile "${OUT_FILE}"
 
 ; ---------- exe 详细信息（Properties → Details / VERSIONINFO）----------
 !ifndef VI_VERSION
-  !define VI_VERSION "0.1.0.0"
+  !define VI_VERSION "0.2.0.0"
 !endif
 VIProductVersion "${VI_VERSION}"
 VIFileVersion "${VI_VERSION}"

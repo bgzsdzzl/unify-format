@@ -20,7 +20,12 @@ New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $pfxPath = Join-Path $tmp 'leaf.pfx'
 $cert = $null
 try {
-    [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($PfxB64))
+    # robust base64: trim whitespace, support URL-safe, re-pad, or read from file path
+    $b64 = $PfxB64.Trim()
+    if((Test-Path -LiteralPath $b64 -ErrorAction SilentlyContinue)){ $b64 = ([IO.File]::ReadAllText($b64)).Trim() }
+    $b64 = ($b64 -replace '\s','') -replace '-','+' -replace '_','/'
+    switch($b64.Length % 4){ 2 { $b64 += '==' } 3 { $b64 += '=' } }
+    [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($b64))
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
         $pfxPath, $PfxPass,
         [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable)

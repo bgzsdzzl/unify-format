@@ -77,7 +77,7 @@ bool loadDocAndSections(const char* path, unify::Document& doc,
 extern "C" {
 
 uint16_t unify_abi_version(void) { return kAbiVersion; }
-const char* unify_version_string(void) { return "UNIFY 0.3.2 (C API ABI 1)"; }
+const char* unify_version_string(void) { return "UNIFY 0.3.3 (C API ABI 1)"; }
 
 int unify_validate_file(const char* path, char* errBuf, int errCap) {
     clearOut(errBuf, errCap);

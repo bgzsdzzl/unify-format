@@ -4,11 +4,17 @@
 #include "CoreMinimal.h"
 #include "Misc/FileHelper.h"
 
+extern "C" {
+#include "LzmaLib.h"
+}
+
 /** Minimal UNIFY v1 container reader, shared by the factory and blueprint library. */
 namespace UnifyContainer
 {
     // UNIFY 0.2/0.2.1 Skinning v2 additive section id (kSectionSkinning).
     static constexpr uint16 kSectionSkinning = 7;
+    // Per-section compression ids (matches unify::kCompressionLZMA).
+    static constexpr uint16 kCompressionLZMA = 1;
     // `SkinningMode` (matches unify::SkinningMode)
     enum class ESkinningMode : uint8 { LBS = 0, DQS = 1 };
     // `WeightFormat` (matches unify::WeightFormat)
@@ -151,6 +157,7 @@ namespace UnifyContainer
         {
             const uint8* P = Buf.GetData() + 16 + int64(i) * 20;
             uint16 Id = Rd16(P);
+            uint16 Comp = Rd16(P + 2);   // 0=raw, 1=LZMA (kCompressionLZMA)
             uint32 Off = Rd32(P + 4);
             uint32 Size = Rd32(P + 8);
             uint32 Crc = Rd32(P + 12);
@@ -159,14 +166,30 @@ namespace UnifyContainer
                 Result.Error = TEXT("section out of range");
                 return Result;
             }
-            if (Crc32(Buf.GetData() + Off, Size) != Crc)
+            TArray<uint8> Data;
+            if (Comp == kCompressionLZMA)
+            {
+                // packed = u32 origLen + LZMA_PROPS_SIZE(5) props + stream
+                if (Size < 4 + 5) { Result.Error = TEXT("bad compressed section"); return Result; }
+                const uint8* Q = Buf.GetData() + Off;
+                uint32 Orig = Rd32(Q);
+                Data.SetNumUninitialized(Orig);
+                size_t DestLen = Orig;
+                size_t SrcLen = Size - 4 - 5;
+                int RC = LzmaUncompress(Data.GetData(), &DestLen, Q + 4 + 5, &SrcLen, Q + 4, 5);
+                if (RC != SZ_OK || DestLen != Orig) { Result.Error = TEXT("section LZMA decompression failed"); return Result; }
+            }
+            else
+            {
+                Data.SetNumUninitialized(Size);
+                FMemory::Memcpy(Data.GetData(), Buf.GetData() + Off, Size);
+            }
+            // section CRC32 is computed on the UNCOMPRESSED data
+            if (Crc32(Data.GetData(), Data.Num()) != Crc)
             {
                 Result.Error = TEXT("section CRC mismatch");
                 return Result;
             }
-            TArray<uint8> Data;
-            Data.SetNumUninitialized(Size);
-            FMemory::Memcpy(Data.GetData(), Buf.GetData() + Off, Size);
             Result.Sections.Add(Id, MoveTemp(Data));
         }
         Result.bOk = true;

@@ -1,4 +1,4 @@
-; SPDX-FileCopyrightText: 2026 bgzsdzzl
+﻿; SPDX-FileCopyrightText: 2026 bgzsdzzl
 ; SPDX-License-Identifier: LGPL-3.0-or-later
 ;
 ; UNIFY Windows installer (NSIS MUI2) — "好看" + uses assets/unify_logo.*
@@ -61,6 +61,10 @@ SetCompressor /SOLID lzma
 !define MUI_ABORTWARNING
 BrandingText "${PRODUCT_NAME} ${PRODUCT_VERSION}  ·  LGPL-3.0-or-later + UNIFY Static Linking Exception"
 
+; ---------- 语言必须在页面之前 insertmacro（否则首页/首屏字符串乱码，下一步才正常）----------
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
 ; ---------- 页面 ----------
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE_DIR}\LICENSE-NOTICE.txt"
@@ -73,9 +77,6 @@ BrandingText "${PRODUCT_NAME} ${PRODUCT_VERSION}  ·  LGPL-3.0-or-later + UNIFY 
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_UNPAGE_FINISH
-
-!insertmacro MUI_LANGUAGE "SimpChinese"
-!insertmacro MUI_LANGUAGE "English"
 
 ; ---------- 安装内容 ----------
 Section "CLI 命令行工具" SEC_CLI

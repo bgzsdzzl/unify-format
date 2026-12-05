@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 bgzsdzzl
+﻿# SPDX-FileCopyrightText: 2026 bgzsdzzl
 # SPDX-License-Identifier: LGPL-3.0-or-later
 <#
 .SYNOPSIS 用每版本 ECC 子证书（由离线 UNIFY Root CA 签，CA=FALSE codeSigning 90 天）对产物 Authenticode 签名 + RFC3161 时间戳。
@@ -26,7 +26,7 @@ try {
     $b64 = (($b64 -replace '\s','') -replace '-','+' -replace '_','/') -replace '[^A-Za-z0-9+/=]',''
     switch($b64.Length % 4){ 2 { $b64 += '==' } 3 { $b64 += '=' } }
     try { $pfxBytes = [Convert]::FromBase64String($b64) }
-    catch { throw "UNIFY_CODESIGN_PFX_B64 不是合法 base64（len=$($b64.Length)）。请复制 pfx.b64 整个单行内容（不要加引号/路径/多余字符）。$($_.Exception.Message)" }
+    catch { throw "UNIFY_CODESIGN_PFX_B64 invalid base64 (len=$($b64.Length)). Copy pfx.b64 entire single line (no quotes/path/extra chars). $($_.Exception.Message)" }
     [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
         $pfxPath, $PfxPass,

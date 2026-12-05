@@ -1,0 +1,189 @@
+// SPDX-FileCopyrightText: 2026 bgzsdzzl
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "unify/morph.h"
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+namespace unify {
+
+namespace {
+
+void put16(std::vector<uint8_t>& b, uint16_t v) {
+    b.push_back(uint8_t(v & 0xFF));
+    b.push_back(uint8_t((v >> 8) & 0xFF));
+}
+void put32(std::vector<uint8_t>& b, uint32_t v) {
+    for (int i = 0; i < 4; ++i) b.push_back(uint8_t((v >> (i * 8)) & 0xFF));
+}
+void putF32(std::vector<uint8_t>& b, float f) {
+    uint32_t u;
+    static_assert(sizeof(u) == sizeof(f), "float must be 32-bit");
+    std::memcpy(&u, &f, 4);
+    put32(b, u);
+}
+
+struct Reader {
+    const uint8_t* p;
+    size_t n;
+    size_t i = 0;
+    bool ok = true;
+
+    Reader(const std::vector<uint8_t>& b) : p(b.data()), n(b.size()) {}
+
+    uint16_t u16() {
+        if (!ok || i + 2 > n) { ok = false; return 0; }
+        uint16_t v = uint16_t(p[i]) | uint16_t(uint16_t(p[i + 1]) << 8);
+        i += 2;
+        return v;
+    }
+    uint32_t u32() {
+        if (!ok || i + 4 > n) { ok = false; return 0; }
+        uint32_t v = 0;
+        for (int k = 0; k < 4; ++k) v |= uint32_t(p[i + k]) << (k * 8);
+        i += 4;
+        return v;
+    }
+    float f32() {
+        uint32_t u = u32();
+        if (!ok) return 0.0f;
+        float f;
+        std::memcpy(&f, &u, 4);
+        return f;
+    }
+    std::string str() {
+        uint32_t len = u32();
+        if (!ok || len > 65535 || i + len > n) { ok = false; return std::string(); }
+        std::string s(reinterpret_cast<const char*>(p + i), len);
+        i += len;
+        return s;
+    }
+};
+
+} // namespace
+
+bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
+                     const std::vector<float>& positionDeltas,
+                     const std::vector<float>* normalDeltas,
+                     MorphTarget& out, std::string& err) {
+    out = MorphTarget{};
+    if (name.empty()) { err = "morph target name is empty"; return false; }
+    if (vertexCount == 0) { err = "morph target vertexCount is zero"; return false; }
+    const size_t need = size_t(vertexCount) * 3;
+    if (positionDeltas.size() != need) {
+        err = "morph target '" + name + "': positionDeltas must be 3 * vertexCount";
+        return false;
+    }
+    out.name = name;
+    out.vertexCount = vertexCount;
+    out.channels = kMorphPosition;
+    out.positionDeltas = positionDeltas;
+    if (normalDeltas) {
+        if (normalDeltas->size() != need) {
+            err = "morph target '" + name + "': normalDeltas must be 3 * vertexCount";
+            return false;
+        }
+        out.channels |= kMorphNormal;
+        out.normalDeltas = *normalDeltas;
+    }
+    return validateMorph(MorphData{ { out } }, err);
+}
+
+std::vector<uint8_t> serializeMorph(const MorphData& m) {
+    std::vector<uint8_t> b;
+    put16(b, kMorphMagic);
+    put16(b, kMorphVersion);
+    put32(b, uint32_t(m.targets.size()));
+    for (const auto& t : m.targets) {
+        put32(b, uint32_t(t.name.size()));
+        b.insert(b.end(), t.name.begin(), t.name.end());
+        put32(b, t.vertexCount);
+        put32(b, t.channels);
+        if (t.channels & kMorphPosition)
+            for (float f : t.positionDeltas) putF32(b, f);
+        if (t.channels & kMorphNormal)
+            for (float f : t.normalDeltas) putF32(b, f);
+    }
+    return b;
+}
+
+MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string* err) {
+    MorphData m;
+    auto fail = [&](const char* msg) {
+        if (ok) *ok = false;
+        if (err) *err = msg;
+        return m;
+    };
+    Reader r(b);
+    if (r.u16() != kMorphMagic) return fail("morph: bad magic");
+    if (r.u16() != kMorphVersion) return fail("morph: unsupported version");
+    uint32_t count = r.u32();
+    if (!r.ok || count > 100000) return fail("morph: bad target count");
+    m.targets.reserve(count);
+    for (uint32_t k = 0; k < count; ++k) {
+        MorphTarget t;
+        t.name = r.str();
+        t.vertexCount = r.u32();
+        t.channels = r.u32();
+        if (!r.ok) return fail("morph: truncated target header");
+        if (t.vertexCount == 0 || t.vertexCount > 100000000)
+            return fail("morph: bad vertexCount");
+        const size_t need = size_t(t.vertexCount) * 3;
+        const uint32_t channelCount = (t.channels & kMorphPosition ? 1u : 0u) +
+                                      (t.channels & kMorphNormal ? 1u : 0u);
+        if (channelCount && (need > (r.n - r.i) / 4 / channelCount))
+            return fail("morph: truncated delta array");
+        if (t.channels & kMorphPosition) {
+            t.positionDeltas.reserve(need);
+            for (size_t i = 0; i < need; ++i) t.positionDeltas.push_back(r.f32());
+        }
+        if (t.channels & kMorphNormal) {
+            t.normalDeltas.reserve(need);
+            for (size_t i = 0; i < need; ++i) t.normalDeltas.push_back(r.f32());
+        }
+        if (!r.ok) return fail("morph: truncated delta array");
+        if (t.positionDeltas.size() != need && (t.channels & kMorphPosition))
+            return fail("morph: position delta size mismatch");
+        if (t.normalDeltas.size() != need && (t.channels & kMorphNormal))
+            return fail("morph: normal delta size mismatch");
+        m.targets.push_back(std::move(t));
+    }
+    if (r.i != b.size()) return fail("morph: trailing bytes");
+    std::string verr;
+    if (!validateMorph(m, verr)) return fail(verr.c_str());
+    if (ok) *ok = true;
+    if (err) err->clear();
+    return m;
+}
+
+bool validateMorph(const MorphData& m, std::string& err) {
+    for (size_t i = 0; i < m.targets.size(); ++i) {
+        const auto& t = m.targets[i];
+        if (t.name.empty()) { err = "morph target " + std::to_string(i) + ": empty name"; return false; }
+        if (t.vertexCount == 0) { err = "morph target '" + t.name + "': zero vertexCount"; return false; }
+        const size_t need = size_t(t.vertexCount) * 3;
+        if (t.channels & kMorphPosition) {
+            if (t.positionDeltas.size() != need) {
+                err = "morph target '" + t.name + "': bad position delta count"; return false;
+            }
+            for (float f : t.positionDeltas) if (!std::isfinite(f)) {
+                err = "morph target '" + t.name + "': non-finite position delta"; return false;
+            }
+        } else if (!t.positionDeltas.empty()) {
+            err = "morph target '" + t.name + "': position deltas without channel bit"; return false;
+        }
+        if (t.channels & kMorphNormal) {
+            if (t.normalDeltas.size() != need) {
+                err = "morph target '" + t.name + "': bad normal delta count"; return false;
+            }
+            for (float f : t.normalDeltas) if (!std::isfinite(f)) {
+                err = "morph target '" + t.name + "': non-finite normal delta"; return false;
+            }
+        } else if (!t.normalDeltas.empty()) {
+            err = "morph target '" + t.name + "': normal deltas without channel bit"; return false;
+        }
+    }
+    return true;
+}
+
+} // namespace unify

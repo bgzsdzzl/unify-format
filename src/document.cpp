@@ -67,6 +67,16 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
         doc.hasSkinningV2 = ok;
     }
 
+    // optional Morph targets additive section: `morph.bin` = serializeMorph(...)
+    std::vector<uint8_t> morphBlob;
+    if (fs::exists(root / "morph.bin") && readBytes(root / "morph.bin", morphBlob)) {
+        bool mOk = false;
+        std::string mErr;
+        doc.morph = deserializeMorph(morphBlob, &mOk, &mErr);
+        if (!mOk) { err = "morph.bin: " + mErr; return false; }
+        doc.hasMorph = true;
+    }
+
     for (auto& m : doc.materials) {
         if (m.source.empty()) { err = "material '" + m.name + "' has no source"; return false; }
         fs::path src = root / "materials" / m.source;
@@ -112,6 +122,7 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     sections.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     sections.push_back({ kSectionAnimation, encodeAnimation(doc) });
     if (doc.hasSkinningV2) sections.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
+    if (doc.hasMorph) sections.push_back({ kSectionMorph, serializeMorph(doc.morph) });
     return writeContainer(out, sections, err);
 }
 
@@ -140,6 +151,13 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
         doc.skinningV2 = deserializeSkinningV2(sw->data, &ok);
         doc.hasSkinningV2 = ok;
     }
+    if (const Section* sm2 = findSection(sections, kSectionMorph)) {
+        bool mOk = false;
+        std::string mErr;
+        doc.morph = deserializeMorph(sm2->data, &mOk, &mErr);
+        if (!mOk) { err = "morph section: " + mErr; return false; }
+        doc.hasMorph = true;
+    }
 
     // PNG-compressed resources are unpacked with a .png name; keep the manifest in sync.
     for (auto& r : doc.resources) {
@@ -167,6 +185,7 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     if (!writeText(root / "manifest.txt", emitManifest(doc))) { err = "failed to write manifest.txt"; return false; }
     if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
     if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
+    if (doc.hasMorph && !writeBytes(root / "morph.bin", serializeMorph(doc.morph))) { err = "failed to write morph.bin"; return false; }
     if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
         err = "failed to write resources.bin"; return false;
     }
@@ -322,6 +341,28 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
             if (s.maxInfluences != 0 && (b - a) > s.maxInfluences) errors.push_back("skinning-v2: vertex " + std::to_string(v) + " exceeds maxInfluences");
         }
         (void)vc;
+    }
+    // Morph targets (kSectionMorph=8)
+    if (doc.hasMorph) {
+        std::string mErr;
+        if (!validateMorph(doc.morph, mErr)) errors.push_back("morph: " + mErr);
+        uint32_t baseVerts = 0;
+        for (const auto& p : doc.primitives) {
+            for (const auto& a : p.attributes) {
+                if (a.semantic == "POSITION" && a.accessor < doc.accessors.size()) {
+                    baseVerts = doc.accessors[a.accessor].count;
+                    break;
+                }
+            }
+            if (baseVerts) break;
+        }
+        if (baseVerts) {
+            for (size_t i = 0; i < doc.morph.targets.size(); ++i) {
+                if (doc.morph.targets[i].vertexCount != baseVerts)
+                    errors.push_back("morph target " + std::to_string(i) +
+                                     ": vertexCount != base POSITION count " + std::to_string(baseVerts));
+            }
+        }
     }
     return errors.empty();
 }

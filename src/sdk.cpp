@@ -47,6 +47,13 @@ Document load(const std::string& path, std::string& err) {
         doc.skinningV2 = deserializeSkinningV2(s->data, &ok);
         doc.hasSkinningV2 = ok;
     }
+    if (const Section* s = findSection(secs, kSectionMorph)) {
+        bool ok = false;
+        std::string mErr;
+        doc.morph = deserializeMorph(s->data, &ok, &mErr);
+        if (!ok) err = "morph section: " + mErr;
+        doc.hasMorph = ok;
+    }
     return doc;
 }
 
@@ -60,6 +67,7 @@ bool save(const Document& doc, const std::string& path, std::string& err) {
     secs.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     secs.push_back({ kSectionAnimation, encodeAnimation(doc) });
     if (doc.hasSkinningV2) secs.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
+    if (doc.hasMorph) secs.push_back({ kSectionMorph, serializeMorph(doc.morph) });
     return writeContainer(path, secs, err);
 }
 
@@ -205,6 +213,11 @@ private:
             std::ofstream f(root / "geometry.bin", std::ios::binary);
             f.write(reinterpret_cast<const char*>(doc.geometryBlob.data()),
                     std::streamsize(doc.geometryBlob.size()));
+        }
+        if (doc.hasMorph) {
+            std::vector<uint8_t> mb = serializeMorph(doc.morph);
+            std::ofstream f(root / "morph.bin", std::ios::binary);
+            f.write(reinterpret_cast<const char*>(mb.data()), std::streamsize(mb.size()));
         }
         std::filesystem::create_directories(root / "materials", ec);
         for (const auto& m : doc.materials) {

@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 bgzsdzzl
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "unify/unify.h"
+#include "unify/sdk.h"
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
+
+static int failures = 0;
+#define CHECK(cond, msg) do { if(!(cond)) { std::cerr << "FAIL: " << msg << "\n"; ++failures; } } while(0)
+
+int main() {
+    using namespace unify;
+
+    // makeMorphTarget success + sizing rejection
+    MorphTarget t;
+    std::string err;
+    CHECK(makeMorphTarget("smile", 3, {0,0,0, 1,0,0, 0,1,0}, nullptr, t, err), "makeMorphTarget basic");
+    CHECK(t.vertexCount == 3 && t.channels == kMorphPosition, "morph fields");
+    CHECK(t.positionDeltas.size() == 9, "morph pos size");
+    CHECK(!makeMorphTarget("bad", 3, {0,0,0, 1,0,0}, nullptr, t, err), "morph reject short positions");
+    CHECK(!makeMorphTarget("", 1, {0,0,0}, nullptr, t, err), "morph reject empty name");
+    CHECK(!makeMorphTarget("z", 0, {}, nullptr, t, err), "morph reject zero verts");
+    std::vector<float> nrm(9, 0.0f);
+    CHECK(makeMorphTarget("n", 3, {0,0,0,0,0,0,0,0,0}, &nrm, t, err), "morph with normals");
+    CHECK(t.channels == (kMorphPosition | kMorphNormal), "morph normal channel bit");
+
+    // serialize / deserialize round trip
+    MorphData m;
+    MorphTarget a; a.name = "A"; a.vertexCount = 2; a.channels = kMorphPosition;
+    a.positionDeltas = {0.1f,0.2f,0.3f, -0.4f,0.5f,0.6f};
+    MorphTarget b; b.name = "B"; b.vertexCount = 2; b.channels = kMorphPosition | kMorphNormal;
+    b.positionDeltas = {1,1,1, 2,2,2}; b.normalDeltas = {0,0,1, 0,0,1};
+    m.targets = {a, b};
+    std::vector<uint8_t> blob = serializeMorph(m);
+    bool ok = false;
+    MorphData rt = deserializeMorph(blob, &ok, &err);
+    CHECK(ok, "morph roundtrip ok");
+    CHECK(rt.targets.size() == 2, "morph roundtrip count");
+    CHECK(rt.targets[0].name == "A" && rt.targets[1].name == "B", "morph roundtrip names");
+    CHECK(rt.targets[1].channels == (kMorphPosition | kMorphNormal), "morph roundtrip channels");
+    CHECK(rt.targets[1].normalDeltas.size() == 6, "morph roundtrip normal size");
+    CHECK(std::fabs(rt.targets[0].positionDeltas[1] - 0.2f) < 1e-6, "morph roundtrip value");
+
+    // robustness: bad magic, truncation, trailing bytes
+    {
+        std::vector<uint8_t> bad = blob; bad[0] ^= 0xFF;
+        deserializeMorph(bad, &ok, nullptr);
+        CHECK(!ok, "morph reject bad magic");
+    }
+    {
+        std::vector<uint8_t> trunc(blob.begin(), blob.end() - 3);
+        deserializeMorph(trunc, &ok, nullptr);
+        CHECK(!ok, "morph reject truncated");
+    }
+    {
+        std::vector<uint8_t> extra = blob; extra.push_back(0xAB);
+        deserializeMorph(extra, &ok, nullptr);
+        CHECK(!ok, "morph reject trailing bytes");
+    }
+    // non-finite delta rejected
+    {
+        MorphData nf; MorphTarget t2; t2.name = "x"; t2.vertexCount = 1;
+        t2.channels = kMorphPosition; t2.positionDeltas = {0, 0, std::numeric_limits<float>::quiet_NaN()};
+        nf.targets = {t2};
+        std::string verr; CHECK(!validateMorph(nf, verr), "morph reject NaN");
+    }
+
+    // full Document + SDK save/load round trip; morph section id 8
+    Document doc;
+    doc.name = "morph_doc";
+    // minimal single triangle POSITION accessor so base vertex count = 3
+    std::vector<float> pos = {0,0,0, 1,0,0, 0,1,0};
+    sdk::addAccessorFloats(doc, AccessorType::Float3, pos);
+    Primitive prim; prim.topology = Topology::Triangles; prim.attributes.push_back({"POSITION", 0});
+    // indices
+    std::vector<uint16_t> idx = {0,1,2};
+    prim.indices = sdk::addAccessorU16(doc, idx);
+    prim.material = 0;
+    doc.primitives.push_back(prim);
+    Mesh mesh; mesh.name = "m"; mesh.primitives.push_back(0); doc.meshes.push_back(mesh);
+    doc.morph.targets.push_back([&]{ MorphTarget t2; t2.name="grow"; t2.vertexCount=3;
+        t2.channels=kMorphPosition; t2.positionDeltas={0,0,1,0,0,1,0,0,1}; return t2; }());
+    doc.hasMorph = true;
+
+    auto tmp = std::filesystem::temp_directory_path() / "unify_morph_test.unify";
+    CHECK(sdk::save(doc, tmp.string(), err), "sdk save morph doc");
+    {
+        std::vector<Section> secs; std::string lerr;
+        CHECK(readContainer(tmp.string(), secs, lerr), "readContainer");
+        bool hasMorphSection = false;
+        for (auto& s : secs) if (s.id == kSectionMorph) hasMorphSection = true;
+        CHECK(hasMorphSection, "kSectionMorph=8 present in container");
+    }
+    std::string lerr;
+    Document loaded = sdk::load(tmp.string(), lerr);
+    CHECK(lerr.empty(), "sdk load morph doc");
+    CHECK(loaded.hasMorph && loaded.morph.targets.size() == 1, "loaded morph");
+    CHECK(loaded.morph.targets[0].name == "grow", "loaded morph name");
+    CHECK(loaded.morph.targets[0].vertexCount == 3, "loaded morph vertexCount");
+    CHECK(loaded.morph.targets[0].positionDeltas.size() == 9, "loaded morph deltas");
+
+    // full packDirectory -> unpackContainer -> packDirectory round trip preserves morph.bin
+    namespace fs = std::filesystem;
+    fs::path base = fs::temp_directory_path() / "unify_morph_rt";
+    fs::remove_all(base); fs::create_directories(base);
+    fs::path unpackedDir = base / "unpacked";
+    CHECK(unpackContainer(tmp.string(), unpackedDir.string(), err), "unpackContainer");
+    CHECK(fs::exists(unpackedDir / "morph.bin"), "morph.bin written by unpack");
+    fs::path repacked = base / "repacked.unify";
+    CHECK(packDirectory(unpackedDir.string(), repacked.string(), err), "repack packDirectory");
+    std::string lerr2;
+    Document re = sdk::load(repacked.string(), lerr2);
+    CHECK(lerr2.empty(), "reload repacked");
+    CHECK(re.hasMorph && re.morph.targets.size() == 1 && re.morph.targets[0].name == "grow",
+          "morph preserved through unpack+repack");
+    CHECK(re.morph.targets[0].positionDeltas.size() == 9, "morph deltas preserved");
+    fs::remove_all(base);
+
+    std::error_code ec; std::filesystem::remove(tmp, ec);
+
+    if (failures == 0) { std::cout << "morph_test OK\n"; return 0; }
+    std::cerr << failures << " checks failed\n"; return 1;
+}

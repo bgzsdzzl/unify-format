@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "unify/skinning.h"
+#include "unify/morph.h"
 
 namespace unify {
 
@@ -156,6 +157,9 @@ struct Document {
     // Skinning v2 (UNIFY 0.2.1): optional additive `kSectionSkinning=7`
     SkinningV2 skinningV2;
     bool hasSkinningV2 = false;
+    // Morph targets (UNIFY 0.3): optional additive `kSectionMorph=8`
+    MorphData morph;
+    bool hasMorph = false;
 };
 
 struct Section {

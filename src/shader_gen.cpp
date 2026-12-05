@@ -81,7 +81,7 @@ static std::string genSource(const Material& mat, ShaderPath path,
             if (l.type == BSDFType::Subsurface)
                 o << "    b.Subsurface = s.Subsurface;\n";
             if (l.type == BSDFType::Glass)
-                o << "    b.Transmission = 1.0; b.IOR = s.IOR; b.Roughness = s.Roughness;\n";
+                o << "    b.Transmission = 1.0; b.Roughness = s.Roughness;\n";
         } else if (isOverLobe(l.type)) {
             o << "    b.CoatWeight = s.CoatWeight; b.CoatRoughness = s.CoatRoughness;\n"
               << "    b.Transmission = s.Transmission; b.SheenWeight = s.SheenWeight;\n"
@@ -136,6 +136,7 @@ static std::string genSource(const Material& mat, ShaderPath path,
           << "    bsdf.Emission += eval_lobe_" << idx << "(s).Emission;\n"
           << "#endif\n";
     }
+    o << "}\n";  // close EvaluateSurface
     if (path == ShaderPath::RayTracing) {
         o << "\n// Ray-tracing path: same BSDF, caller supplies ray payload\n"
           << "void EvaluateSurfaceRT(in SurfaceData s, inout float3 rayContribution, out BSDF bsdf) {\n"
@@ -143,7 +144,6 @@ static std::string genSource(const Material& mat, ShaderPath path,
           << "    rayContribution += bsdf.Emission + bsdf.Albedo;\n"
           << "}\n";
     }
-    o << "}\n";
     return o.str();
 }
 

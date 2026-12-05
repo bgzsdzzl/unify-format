@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "unify/unify.h"
 #include "unify/sdk.h"
+#include "unify/shader_compile.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -27,6 +28,18 @@ static bool loadDocument(const std::string& path, unify::Document& doc,
     if (getSection(secs, unify::kSectionGeometry, tmp)) doc.geometryBlob = tmp;
     if (getSection(secs, unify::kSectionResources, tmp)) doc.resourceBlob = tmp;
     if (getSection(secs, unify::kSectionMaterial, tmp) && !unify::decodeMaterials(tmp, doc, err)) return false;
+    if (getSection(secs, unify::kSectionSkinning, tmp)) {
+        bool ok = false;
+        doc.skinningV2 = unify::deserializeSkinningV2(tmp, &ok);
+        doc.hasSkinningV2 = ok;
+    }
+    if (getSection(secs, unify::kSectionMorph, tmp)) {
+        bool mOk = false;
+        std::string mErr;
+        doc.morph = unify::deserializeMorph(tmp, &mOk, &mErr);
+        if (!mOk) { err = "morph section: " + mErr; return false; }
+        doc.hasMorph = true;
+    }
     return true;
 }
 
@@ -41,7 +54,10 @@ static void usage(const char* exe) {
         << "  " << exe << " validate <file>          validate container and structure\n"
         << "  " << exe << " info <file>              print container summary\n"
         << "  " << exe << " shaders <file> [dir]     list/export generated shader variants\n"
-        << "  " << exe << " skin-upgrade <in> <out> [N] [lbs|dqs] [f32|u16]  rebuild SkinningV2\n";
+        << "  " << exe << " skin-upgrade <in> <out> [N] [lbs|dqs] [f32|u16]  rebuild SkinningV2\n"
+        << "  " << exe << " morph <file>             list morph targets (kSectionMorph=8)\n"
+        << "  " << exe << " shader-check <file> [dxc]  validate HLSL variants via external DXC (optional)\n"
+        << "  " << exe << " shader-spirv <file> <outdir> [dxc]  emit optional SPIR-V sidecars (needs DXC)\n";
 }
 
 int main(int argc, char** argv) {
@@ -185,6 +201,73 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (cmd == "morph") {
+        if (argc < 3) { usage(argv[0]); return 1; }
+        unify::Document doc;
+        std::vector<unify::Section> secs;
+        if (!loadDocument(argv[2], doc, secs, err)) { std::cerr << "ERROR " << err << "\n"; return 1; }
+        if (!doc.hasMorph) { std::cout << "no morph targets\n"; return 0; }
+        std::cout << "morph targets: " << doc.morph.targets.size() << "\n";
+        for (size_t i = 0; i < doc.morph.targets.size(); ++i) {
+            const auto& t = doc.morph.targets[i];
+            std::cout << "  morph[" << i << "]: " << t.name
+                      << ", verts=" << t.vertexCount
+                      << ", pos=" << ((t.channels & unify::kMorphPosition) ? 1 : 0)
+                      << ", nrm=" << ((t.channels & unify::kMorphNormal) ? 1 : 0) << "\n";
+        }
+        return 0;
+    }
+
+    if (cmd == "shader-check") {
+        if (argc < 3) { usage(argv[0]); return 1; }
+        unify::Document doc; std::vector<unify::Section> secs;
+        if (!loadDocument(argv[2], doc, secs, err)) { std::cerr << "ERROR " << err << "\n"; return 1; }
+        std::string dxc = argc >= 4 ? argv[3] : "";
+        std::string dErr;
+        if (!unify::dxcAvailable(dxc, dErr)) { std::cerr << "ERROR " << dErr << "\n"; return 1; }
+        bool allOk = true;
+        for (size_t i = 0; i < doc.materials.size(); ++i) {
+            const auto& m = doc.materials[i];
+            for (const auto& v : m.variants) {
+                std::string cErr;
+                if (!unify::checkVariantCompiles(v, dxc, cErr)) {
+                    std::cerr << "[ERROR] material " << i << " '" << m.name << "' variant " << v.name << ": " << cErr << "\n";
+                    allOk = false;
+                } else {
+                    std::cout << "[OK] material " << i << " '" << m.name << "' variant " << v.name << "\n";
+                }
+            }
+        }
+        std::cout << (allOk ? "SHADER-CHECK OK" : "SHADER-CHECK FAILED") << "\n";
+        return allOk ? 0 : 1;
+    }
+
+    if (cmd == "shader-spirv") {
+        if (argc < 4) { usage(argv[0]); return 1; }
+        unify::Document doc; std::vector<unify::Section> secs;
+        if (!loadDocument(argv[2], doc, secs, err)) { std::cerr << "ERROR " << err << "\n"; return 1; }
+        std::string dxc = argc >= 5 ? argv[4] : "";
+        std::string dErr;
+        if (!unify::dxcAvailable(dxc, dErr)) { std::cerr << "ERROR " << dErr << "\n"; return 1; }
+        std::filesystem::path outDir(argv[3]);
+        std::error_code ec; std::filesystem::create_directories(outDir, ec);
+        bool allOk = true;
+        for (size_t i = 0; i < doc.materials.size(); ++i) {
+            const auto& m = doc.materials[i];
+            for (const auto& v : m.variants) {
+                std::vector<uint8_t> spv; std::string cErr;
+                if (!unify::compileVariantSPIRV(v, dxc, spv, cErr)) {
+                    std::cerr << "[ERROR] material " << i << " variant " << v.name << ": " << cErr << "\n";
+                    allOk = false; continue;
+                }
+                std::ofstream f(outDir / (m.name + "_" + v.name + ".spv"), std::ios::binary);
+                f.write(reinterpret_cast<const char*>(spv.data()), std::streamsize(spv.size()));
+            }
+        }
+        std::cout << (allOk ? "SPIR-V sidecars written -> " : "SPIR-V partially failed -> ") << outDir.string() << "\n";
+        return allOk ? 0 : 1;
+    }
+
     if (cmd == "info") {
         if (argc < 3) { usage(argv[0]); return 1; }
         unify::Document doc;
@@ -205,7 +288,9 @@ int main(int argc, char** argv) {
             << ", joints: " << doc.joints.size()
             << ", skins: " << doc.skins.size()
             << ", animations: " << doc.animations.size()
-            << ", resources: " << doc.resources.size() << "\n"
+            << ", resources: " << doc.resources.size()
+            << ", morph: " << (doc.hasMorph ? doc.morph.targets.size() : size_t(0))
+            << (doc.hasSkinningV2 ? ", skinningV2: yes" : "") << "\n"
             << "  geometry: " << doc.geometryBlob.size() << " bytes"
             << ", resources: " << doc.resourceBlob.size() << " bytes\n";
         for (size_t i = 0; i < doc.materials.size(); ++i)

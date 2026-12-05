@@ -3,7 +3,7 @@
 
 # UNIFY 材质/模型交换格式规范
 
-- **文档版本**：0.2（重写，与代码对齐）
+- **文档版本**：0.3（重写，与代码对齐）
 - **容器格式版本**：`version = 1`（`kVersion`），**无向后兼容保证**
 - **底层**：C++17，跨边界全部扁平 POD + 显式**小端**；核心零必需第三方运行时依赖
 - **许可**：`LGPL-3.0-or-later` + **UNIFY Static Linking Exception**（见 `LICENSE` / `COPYING.LESSER` / `NOTICE`）
@@ -53,7 +53,7 @@ offset 16  段表    n × 20B（**20 字节**，不是 16）：
 
 ### 1.2 段 ID
 
-`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制），`7=skinning-v2`（**可选 additive**，见 §5.1；`unify::kSectionSkinning` + `Document::hasSkinningV2` + `sdk::load/save` + `unify pack/unpack` + `unify validate` + `unify skin-upgrade`）。
+`1=manifest`（UTF-8 文本），`2=geometry`（裸二进制），`3=material`，`4=resources`，`5=skeleton`（骨骼二进制），`6=animation`（动画二进制），`7=skinning-v2`（**可选 additive**，见 §5.1；`unify::kSectionSkinning` + `Document::hasSkinningV2` + `sdk::load/save` + `unify pack/unpack` + `unify validate` + `unify skin-upgrade`），`8=morph`（**可选 additive**，见 §5.2 Morph targets；`unify::kSectionMorph` + `Document::morph/hasMorph` + `serializeMorph/deserializeMorph` + `unify pack/unpack`（`morph.bin`）+ `unify validate` + `unify morph`）。
 
 ---
 
@@ -121,6 +121,11 @@ void EvaluateSurface(in SurfaceData s, out BSDF bsdf);
 **混合 shader 生成**（`src/shader_gen.cpp`，CLI `unify shaders`）：对每个材质生成两套 `.hlsl`——
 `<name>_raster_full.hlsl` 与 `<name>_raytrace_full.hlsl`（raster/raytrace 双后端），保留原 BSDF 语义。
 
+**可选、克制的预编译**（`src/shader_compile.cpp`，CLI `unify shader-check` / `unify shader-spirv`，头 `include/unify/shader_compile.h`）：
+- **HLSL 源码 + 生成变体始终是权威、可移植表示**；**不向 `.unify` 资产嵌入任何编译后二进制**。资产本身不要求宿主编译过着色器。
+- 仅当显式调用时，用**外部 DXC**（`UNIFY_DXC` / 参数 / PATH，像可选 KTX2 `toktx` 一样不静态链）对每个生成 variant 做**语法检查**（`shader-check`），或产出 **SPIR-V 旁车文件**到目录（`shader-spirv`，`.spv`，**不进资产**）。DXC 不可用时优雅降级，资产仍完全可用。
+- `shader-check`/`shader-spirv` 只在生成 wrapper 之上追加一个平凡 `SV_Target` 入口，**不修改原着色源码**。
+
 ---
 
 ## 5. skeleton 段
@@ -170,6 +175,28 @@ skin: 0
   jointsAccessor: 7
   weightsAccessor: 8
 ```
+
+---
+
+### 5.2 Morph targets（`kSectionMorph=8`，UNIFY 0.3）
+
+可选 additive 自包含段（**不破坏基础几何/蒙皮**；目标端可选读）。`unify::MorphData` / `MorphTarget`（`include/unify/morph.h`），权威源 `src/morph.cpp`。`pack` 读 `morph.bin`、`unpack` 写 `morph.bin`；`sdk::load/save` 对称；`unify validate` 校验；`unify morph <file>` 列出。
+
+二进制（小端，与容器每段 LZMA/CRC 叠加）：
+
+```
+u16 magic "MO" (kMorphMagic=0x4F4D)
+u16 version = 1 (kMorphVersion)
+u32 targetCount
+for each:
+  str name (u32 len + UTF-8 bytes)
+  u32 vertexCount                    // 必须等于基础网格 POSITION accessor count
+  u32 channels                       // bit0 kMorphPosition=1, bit1 kMorphNormal=2
+  f32 positionDeltas[3*vertexCount]  // if bit0; 每顶点 xyz 相对位移
+  f32 normalDeltas[3*vertexCount]    // if bit1; 每顶点 xyz 法线位移
+```
+
+校验：name 非空、`vertexCount>0`、delta 数量精确 `3*vertexCount`、**所有 float 有限**、channels 位一致、无 trailing bytes、`vertexCount == base POSITION count`。反序列化对恶意输入做边界检查（不越界、先校验再分配）。
 
 ---
 
@@ -257,17 +284,22 @@ unify unpack <in.unify> <dir>   容器 → 目录
 unify validate <file>           结构化校验
 unify info <file>               摘要
 unify shaders <file> <outdir>   导出 raster + raytrace 两套 HLSL
+unify morph <file>              列出 morph targets（kSectionMorph=8）
+unify shader-check <file> [dxc] 用外部 DXC 校验生成 HLSL（可选，不改资产）
+unify shader-spirv <file> <dir> [dxc] 产出可选 SPIR-V 旁车（不进资产）
 ```
 
 可嵌入 **C++17 SDK**：CMake target `unify_sdk`，头 `<unify/sdk.h>` + `<unify/unify.h>`；接入/特化见 `docs/SDK.md`。
+**语言绑定**：稳定 **C ABI**（`include/unify/c_api.h`，共享库 CMake `unify_c`，`unify_abi_version`/`unify_validate_file`/`unify_file_info_json`/`unify_pack`/`unify_unpack`/`unify_morph_json`/`unify_shader_check`/`unify_shader_spirv`，扁平 POD+buffer，无 C++ 跨界）；**Python** ctypes 包 `bindings/python`（`unify.pack/validate/info/morph_targets/unpack/shader_check/shader_spirv`，见 `bindings/python/README.md`）。
 
 ---
 
 ## 10. 当前限制（如实）
 
-- **不做 HLSL 编译器**（只存源码 + 结构校验 + 生成双后端 `.hlsl`；编译/链接留给宿主引擎）。
+- **不做 HLSL 编译器**（权威仍是源码 + 结构校验 + 生成双后端 `.hlsl`；编译/链接留给宿主引擎）。**可选且克制**地用外部 DXC 做语法检查 / 产出 SPIR-V 旁车（§4），**不向资产嵌入编译产物**、不要求预编译才能用，保持 UNIFY 资产通用。
 - **容器 LZMA 无损，但纹理可选 KTX2/ETC1S 有损**；PNG 默认无损；两者都**仅在不增大时采用**；`format=1` 原始字节始终可选。**不要声称全文件纯无损**，要区分“容器无损”与“可选有损纹理”。
 - **蒙皮权重已交换**：v1 每顶点 4 bone + 4 weight；**Skinning v2（UNIFY 0.2）N-bone + DQS + 修复 + uint16 可选**（§5.1）；**不保证跨引擎物理/绑定实现完全一致**，逆绑定矩阵可按目标重算。（旧 spec §10“蒙皮权重不交换”已废弃。）
+- **Morph targets（UNIFY 0.3，`kSectionMorph=8`）已交换**：可选 additive blend shapes（每顶点 position/normal 相对位移，`vertexCount==base POSITION count`），§5.2。基础几何仍权威，目标端可选读。
 - **零必需第三方（核心）**；PNG 用公共领域 stb（`third_party/stb`）；容器压缩用公共领域 **LZMA SDK**（`third_party/lzma`）；KTX2 用 KTX-Software **独立二进制 `toktx`/`ktx`**（Apache-2.0，**不静态链进 UNIFY**，`third_party/ktx/bin`，仅可选路径需要）。
 - C++17，跨边界全部扁平 POD + 显式小端；`version=1`，**无向后兼容保证**。
 - spec §1 旧描述（16 字节表项 / 无 comp / 无 LZMA / `reserved u16`）已**与代码不符，本版更正**为 **20 字节表项 + comp u16 + reserved u32 + 每段 LZMA**。
@@ -278,4 +310,5 @@ unify shaders <file> <outdir>   导出 raster + raytrace 两套 HLSL
 
 - `integrations/blender/unify_export.py` / `unify_import.py`：Blender Python 薄适配层，只采集 bpy / 写回，**格式逻辑仍在核心库**；`.unify` 导入导出。
 - `integrations/unreal/UnifyImporter/`：UE 5.x Editor C++ 模块，含 `UUnifyAsset`、`UUnifyImportFactory`（`.unify`）、`UUnifyBlueprintLibrary`（`ParseUnifyFile`）；拷入 `Plugins/` 编译；**黑屏需 `-d3d11` 启动**。
+- **语言绑定**：稳定 C ABI + Python `bindings/python`（§9）；Blender/UE 仍走各自集成。
 - 许可：LGPL-3.0-or-later + UNIFY Static Linking Exception；贡献见 `CLA.md`；第三方见 `NOTICE`。

@@ -1,7 +1,7 @@
 # UNIFY Contributor License Agreement (CLA)
 
 **Project:** UNIFY  
-**Project License:** GNU Lesser General Public License v3.0 or later (**LGPL-3.0-or-later**), together with the **UNIFY Static Linking Exception** (see `LICENSE`, `COPYING.LESSER`, `NOTICE`).  
+**Project License:** GNU Lesser General Public License v3.0 or later (**LGPL-3.0-or-later**), together with the **UNIFY Static Linking Exception** (see `LICENSE`, `COPYING.LESSER`, `NOTICE`). **Exception:** the two **example plugins** `integrations/blender/` + `integrations/unreal/UnifyImporter/` are **MIT** (not LGPL); contributions to them are under MIT, not the UNIFY Static Linking Exception. 
 **Status:** This document is a formal contract. Review before signing. *Not legal advice; obtain review by qualified counsel before relying on it.*
 
 ---

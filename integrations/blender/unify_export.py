@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 bgzsdzzl
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 bl_info = {
     "name": "UNIFY Exporter",
     "blender": (3, 0, 0),
@@ -537,6 +537,14 @@ def export_unify(filepath, cli_path=None):
         if not cli_path or not os.path.isfile(cli_path):
             raise RuntimeError("Set UNIFY CLI path in addon preferences (unify.exe)")
         subprocess.run([cli_path, "pack", tmp, filepath], check=True)
+        # Skinning v2 (UNIFY 0.2/0.2.1): optional N-bone + DQS + repair + compact weights
+        if os.environ.get("UNIFY_SKINNING_V2", "").lower() in ("1", "true", "yes", "dqs"):
+            mode = "dqs" if os.environ.get("UNIFY_SKINNING_V2", "").lower() == "dqs" or os.environ.get("UNIFY_DQS", "").lower() in ("1","true","yes") else "lbs"
+            fmt = "u16" if os.environ.get("UNIFY_SKIN_U16", "").lower() in ("1","true","yes") else "f32"
+            n_inf = os.environ.get("UNIFY_MAX_INFLUENCES", "4")
+            tmp2 = filepath + ".v2tmp"
+            subprocess.run([cli_path, "skin-upgrade", filepath, tmp2, n_inf, mode, fmt], check=True)
+            os.replace(tmp2, filepath)
         subprocess.run([cli_path, "validate", filepath], check=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

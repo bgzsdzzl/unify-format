@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 bgzsdzzl
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 #pragma once
 #include "CoreMinimal.h"
 #include "Misc/FileHelper.h"
@@ -7,6 +7,69 @@
 /** Minimal UNIFY v1 container reader, shared by the factory and blueprint library. */
 namespace UnifyContainer
 {
+    // UNIFY 0.2/0.2.1 Skinning v2 additive section id (kSectionSkinning).
+    static constexpr uint16 kSectionSkinning = 7;
+    // `SkinningMode` (matches unify::SkinningMode)
+    enum class ESkinningMode : uint8 { LBS = 0, DQS = 1 };
+    // `WeightFormat` (matches unify::WeightFormat)
+    enum class EWeightFormat : uint8 { Float32 = 0, UInt16 = 1 };
+
+    struct FSkinningInfluence { uint16 Joint; float Weight; };
+
+    /** Parsed `kSectionSkinning=7` (serialized unify::SkinningV2). */
+    struct FSkinningV2
+    {
+        ESkinningMode Mode = ESkinningMode::LBS;
+        EWeightFormat WeightFormat = EWeightFormat::Float32;
+        uint32 MaxInfluences = 4;
+        uint32 JointCount = 0;
+        TArray<uint32> VertexOffsets;
+        TArray<FSkinningInfluence> Influences;
+        bool bOk = false;
+    };
+
+    /** Read raw (uncompressed) SkinningV2 blob; returns bOk=false if absent/invalid. */
+    static FSkinningV2 ParseSkinningV2(const TArray<uint8>* Data)
+    {
+        FSkinningV2 S;
+        if (!Data || Data->Num() < 14) return S;
+        const uint8* P = Data->GetData(); int32 N = Data->Num(); int32 Off = 0;
+        if (Rd16(P + Off) != 0x4B53) return S; Off += 2;
+        S.Mode = ESkinningMode(P[Off++]); S.WeightFormat = EWeightFormat(P[Off++]);
+        S.MaxInfluences = Rd32(P + Off); Off += 4; S.JointCount = Rd32(P + Off); Off += 4;
+        uint32 NVO = Rd32(P + Off); Off += 4;
+        if (Off + int64(NVO) * 4 + 4 > N) return S;
+        S.VertexOffsets.SetNum(NVO);
+        for (uint32 i = 0; i < NVO; ++i) { S.VertexOffsets[i] = Rd32(P + Off); Off += 4; }
+        uint32 NInf = Rd32(P + Off); Off += 4;
+        uint32 VCount = NVO ? NVO - 1 : 0;
+        for (uint32 v = 0; v < VCount; ++v)
+        {
+            uint32 A = S.VertexOffsets[v], C = S.VertexOffsets[v + 1], Cnt = C - A;
+            if (Off + int64(Cnt) * 2 > N) return S;
+            TArray<uint16> Joints; Joints.SetNum(Cnt);
+            for (uint32 i = 0; i < Cnt; ++i) { Joints[i] = Rd16(P + Off); Off += 2; }
+            if (S.WeightFormat == EWeightFormat::UInt16)
+            {
+                if (Off + int64(Cnt) * 2 > N) return S;
+                float Sum = 0.0f;
+                int32 Base = S.Influences.Num();
+                for (uint32 i = 0; i < Cnt; ++i) { float w = float(Rd16(P + Off)) / 65535.0f; Off += 2; S.Influences.Add({ Joints[i], w }); Sum += w; }
+                if (Sum > 0.0f) for (uint32 i = 0; i < Cnt; ++i) S.Influences[Base + i].Weight /= Sum;
+            }
+            else
+            {
+                if (Off + int64(Cnt) * 4 > N) return S;
+                for (uint32 i = 0; i < Cnt; ++i)
+                {
+                    float w; FMemory::Memcpy(&w, P + Off, 4); Off += 4;
+                    S.Influences.Add({ Joints[i], w });
+                }
+            }
+        }
+        (void)NInf;
+        S.bOk = true; return S;
+    }
     static uint32 Rd32(const uint8* P)
     {
         return uint32(P[0]) | (uint32(P[1]) << 8) | (uint32(P[2]) << 16) | (uint32(P[3]) << 24);

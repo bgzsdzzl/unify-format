@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure (CMake)
+        run: cmake -S . -B build_cmake -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build (CMake)
+        run: cmake --build build_cmake --config Release
+
+      - name: CLI smoke test
+        shell: bash
+        run: |
+          set -e
+          if [ -f build_cmake/unify ]; then CLI=build_cmake/unify;
+          elif [ -f build_cmake/unify.exe ]; then CLI=build_cmake/unify.exe;
+          elif [ -f build_cmake/Release/unify.exe ]; then CLI=build_cmake/Release/unify.exe;
+          elif [ -f build_cmake/Release/unify ]; then CLI=build_cmake/Release/unify;
+          else CLI=$(find build_cmake \( -name 'unify' -o -name 'unify.exe' \) -type f | head -n1); fi
+          echo "CLI=$CLI"
+          TMP=$(mktemp -d)
+          "$CLI" example "$TMP/simple_mesh"
+          "$CLI" pack "$TMP/simple_mesh" "$TMP/simple.unify"
+          "$CLI" validate "$TMP/simple.unify"
+          "$CLI" info "$TMP/simple.unify"
+
+      - name: Windows MSVC full self-test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1

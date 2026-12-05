@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(unify LANGUAGES CXX)
+project(unify LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,12 +18,29 @@ set(UNIFY_SOURCES
     "${UNIFY_ROOT}/src/texture_ktx2.cpp"
     "${UNIFY_ROOT}/src/sdk.cpp"
     "${UNIFY_ROOT}/src/shader_gen.cpp"
+    "${UNIFY_ROOT}/src/compression.cpp"
 )
 
-# Core library (no stb dependency beyond headers)
-add_library(unify_core STATIC ${UNIFY_SOURCES})
+# LZMA SDK (public domain, C source) — lossless LZMA1 used by container compression
+set(UNIFY_LZMA_DIR "${UNIFY_ROOT}/third_party/lzma/C")
+set(UNIFY_LZMA_SOURCES
+    "${UNIFY_LZMA_DIR}/LzmaLib.c"
+    "${UNIFY_LZMA_DIR}/LzmaEnc.c"
+    "${UNIFY_LZMA_DIR}/LzmaDec.c"
+    "${UNIFY_LZMA_DIR}/LzFind.c"
+    "${UNIFY_LZMA_DIR}/LzFindMt.c"
+    "${UNIFY_LZMA_DIR}/LzFindOpt.c"
+    "${UNIFY_LZMA_DIR}/Threads.c"
+    "${UNIFY_LZMA_DIR}/CpuArch.c"
+    "${UNIFY_LZMA_DIR}/7zCrc.c"
+    "${UNIFY_LZMA_DIR}/7zCrcOpt.c"
+    "${UNIFY_LZMA_DIR}/Alloc.c"
+)
+
+# Core library (stb headers + public-domain LZMA C source)
+add_library(unify_core STATIC ${UNIFY_SOURCES} ${UNIFY_LZMA_SOURCES})
 target_include_directories(unify_core PUBLIC "${UNIFY_ROOT}/include")
-target_include_directories(unify_core PRIVATE "${UNIFY_ROOT}/third_party")
+target_include_directories(unify_core PRIVATE "${UNIFY_ROOT}/third_party" "${UNIFY_LZMA_DIR}")
 if(MSVC)
     target_compile_options(unify_core PRIVATE /EHsc)
 endif()

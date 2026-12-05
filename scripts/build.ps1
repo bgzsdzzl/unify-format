@@ -83,7 +83,7 @@ try { Get-Content $sdkBack -TotalCount 3 } catch { Write-Host "(sdk import outpu
 
 # Shader variants: list and export for the advanced-material compare model
 $shaderOut = Join-Path $build 'shaders'
-& $exe shaders (Join-Path $build 'compare\model.unify') $shaderOut
+& $exe shaders $packed $shaderOut
 if ($LASTEXITCODE -ne 0) { throw "shader variants failed" }
 Get-ChildItem $shaderOut -Filter '*.hlsl' | Select-Object Name,Length | Format-Table -AutoSize
 

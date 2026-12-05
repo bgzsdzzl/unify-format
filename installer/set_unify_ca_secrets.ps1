@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference='Stop'
 
 # token（不打印）
-$fill = "protocol=https`nhost=github.com`n" | git credential fill
+$fill = "protocol=https`nhost=github.com`n`n" | git credential fill
 $token = ($fill | Select-String 'password=').Line -replace 'password=',''
 if(-not $token){ throw "no git credential token for github.com" }
 $env:GH_TOKEN = $token

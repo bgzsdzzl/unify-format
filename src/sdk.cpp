@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 bgzsdzzl
+// SPDX-License-Identifier: LGPL-3.0-or-later
 #include "unify/sdk.h"
 #include <algorithm>
 #include <cstring>
@@ -174,7 +176,8 @@ public:
         Document tmpDoc = load(tmp, ctx.err);
         if (!ctx.err.empty()) return false;
         ctx.doc = std::move(tmpDoc);
-        std::filesystem::remove(tmp, std::error_code());
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
         return true;
     }
     bool importAsset(const std::string& dst, ImportContext& ctx) override {
@@ -185,7 +188,8 @@ private:
     static bool writeDocumentToDirectory(const Document& doc, const std::string& dir,
                                          std::string& err) {
         std::string mf = emitManifest(doc);
-        std::filesystem::create_directories(dir, std::error_code());
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
         std::filesystem::path root(dir);
         {
             std::ofstream f(root / "manifest.txt", std::ios::binary);
@@ -196,7 +200,6 @@ private:
             f.write(reinterpret_cast<const char*>(doc.geometryBlob.data()),
                     std::streamsize(doc.geometryBlob.size()));
         }
-        std::error_code ec;
         std::filesystem::create_directories(root / "materials", ec);
         for (const auto& m : doc.materials) {
             if (m.source.empty()) continue;

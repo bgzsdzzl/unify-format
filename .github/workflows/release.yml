@@ -73,6 +73,10 @@ jobs:
           Set-Content -Path "$stage/LICENSE-NOTICE.txt" -Value $L -Encoding UTF8
           Set-Content -Path "$stage/sdk/README-SDK.txt" -Value "UNIFY C++17 SDK $v`ninclude/ + lib/unify_core.lib + cmake/unify.cmake`nCMake target: unify_sdk (alias unify_core)`nDocs: docs/spec.md docs/SDK.md`nLicense: LGPL-3.0-or-later + UNIFY Static Linking Exception" -Encoding UTF8
 
+      - name: Sign staged CLI (self-signed)
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer\sign_selfsigned.ps1 -Paths "$PWD\stage\bin\unify.exe"
+
       - name: Build NSIS installer
         shell: pwsh
         run: |
@@ -83,6 +87,12 @@ jobs:
           if (-not (Test-Path $nsis)) { $nsis = (Get-Command makensis).Source }
           & $nsis /DPRODUCT_VERSION=$v /DSTAGE_DIR=$PWD\stage /DOUT_FILE=$PWD\$out /DLOGO_ICO=$PWD\assets\unify_logo.ico /DLOGO_HEADER=$PWD\assets\unify_logo_header.bmp /DLOGO_WELCOME=$PWD\assets\unify_logo_welcome.bmp installer\unify.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+
+      - name: Sign installer (self-signed) + export cert
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer\sign_selfsigned.ps1 -Paths "$PWD\UNIFY-Setup-$v.exe" -CerOut "$PWD\UNIFY-self-signed.cer"
 
       - name: Package SDK zip
         shell: pwsh
@@ -103,5 +113,6 @@ jobs:
           files: |
             UNIFY-Setup-${{ steps.ver.outputs.version }}.exe
             UNIFY-SDK-${{ steps.ver.outputs.version }}.zip
+            UNIFY-self-signed.cer
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

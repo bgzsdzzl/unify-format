@@ -43,9 +43,8 @@ bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
                      MorphTarget& out, std::string& err,
                      const std::vector<float>* tangentDeltas = nullptr);
 
-// Compact little-endian binary; fully symmetric with the container's per-section CRC/LZMA.
-std::vector<uint8_t> serializeMorph(const MorphData& m);   // legacy unchecked; prefer serializeMorphChecked
-// Checked: validateMorph + exact 3*vertexCount arrays; never silently truncate; returns false + err.
+// Checked little-endian binary; symmetric with container per-section CRC/LZMA.
+// validateMorph + exact 3*vertexCount + all decoder limits; never silently truncate; returns false + err.
 bool serializeMorphChecked(const MorphData& m, std::vector<uint8_t>& out, std::string& err);
 MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok = nullptr,
                            std::string* err = nullptr);

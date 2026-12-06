@@ -98,7 +98,7 @@ bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
     return validateMorph(MorphData{ { out } }, err);
 }
 
-std::vector<uint8_t> serializeMorph(const MorphData& m) {
+std::vector<uint8_t> serializeMorphUnchecked(const MorphData& m) {
     std::vector<uint8_t> b;
     put16(b, kMorphMagic);
     put16(b, kMorphVersion);
@@ -138,7 +138,7 @@ bool serializeMorphChecked(const MorphData& m, std::vector<uint8_t>& out, std::s
         if ((t.channels & kMorphNormal) && t.normalDeltas.size() != need) { err = "morph '" + t.name + "': normal size"; return false; }
         if ((t.channels & kMorphTangent) && t.tangentDeltas.size() != need) { err = "morph '" + t.name + "': tangent size"; return false; }
     }
-    out = serializeMorph(m);
+    out = serializeMorphUnchecked(m);
     return true;
 }
 

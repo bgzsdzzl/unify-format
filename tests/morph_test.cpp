@@ -34,7 +34,7 @@ int main() {
         t3.positionDeltas = {0,0,0}; t3.tangentDeltas = {1,0,0};
         MorphData md; md.targets = {t3};
         std::string terr; CHECK(validateMorph(md, terr), "morph tangent validate");
-        std::vector<uint8_t> tb = serializeMorph(md);
+        std::vector<uint8_t> tb; { std::string e0; serializeMorphChecked(md, tb, e0); }
         bool tok = false;
         MorphData trt = deserializeMorph(tb, &tok, nullptr);
         CHECK(tok, "morph tangent roundtrip ok");
@@ -54,7 +54,7 @@ int main() {
     MorphTarget b; b.name = "B"; b.vertexCount = 2; b.channels = kMorphPosition | kMorphNormal;
     b.positionDeltas = {1,1,1, 2,2,2}; b.normalDeltas = {0,0,1, 0,0,1};
     m.targets = {a, b};
-    std::vector<uint8_t> blob = serializeMorph(m);
+    std::vector<uint8_t> blob; { std::string e1; serializeMorphChecked(m, blob, e1); }
     bool ok = false;
     MorphData rt = deserializeMorph(blob, &ok, &err);
     CHECK(ok, "morph roundtrip ok");

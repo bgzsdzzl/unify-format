@@ -3,6 +3,7 @@
 #include "unify/unify.h"
 #include <fstream>
 #include <sstream>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -193,28 +194,36 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
         if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "morph: " + mErr; return false; }
     }
 
-    fs::path root(dir);
+    // atomic output: stage into a unique sibling dir, then commit with checked rollback
     std::error_code ec;
-    fs::create_directories(root / "materials", ec);
-    if (!writeText(root / "manifest.txt", emitManifest(doc))) { err = "failed to write manifest.txt"; return false; }
-    if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
-    if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
-    if (doc.hasMorph) {
-        if (!writeBytes(root / "morph.bin", morphBlob)) { err = "failed to write morph.bin"; return false; }
-    } else {
-        // no morph in source: remove stale morph.bin so a later pack can't pick up old data
-        std::error_code ec; fs::remove(root / "morph.bin", ec);
-    }
-    if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
-        err = "failed to write resources.bin"; return false;
-    }
+    fs::path root = fs::path(dir).lexically_normal();
+    if (root.empty()) root = ".";
+    std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    fs::path staging = root; staging += ".unify_unpack_stage_" + tag;
+    fs::path backup  = root; backup  += ".unify_unpack_backup_" + tag;
+    auto cleanupStaging = [&]() { std::error_code e; fs::remove_all(staging, e); };
+    bool hadRoot = fs::exists(root, ec);
+    fs::create_directories(staging, ec);
+    if (hadRoot) fs::copy(root, staging, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    fs::create_directories(staging / "materials", ec);
+    { std::error_code e; fs::remove(staging / "morph.bin", e); }   // reset; re-add below if present
+    { std::error_code e; fs::remove(staging / "skinning.bin", e); }
+    { std::error_code e; fs::remove(staging / "resources.bin", e); }
+    { std::error_code e; fs::remove_all(staging / "materials", e); fs::remove_all(staging / "textures", e); fs::create_directories(staging / "materials", e); }
+
+    bool ok = true;
+    ok = ok && writeText(staging / "manifest.txt", emitManifest(doc));
+    ok = ok && writeBytes(staging / "geometry.bin", doc.geometryBlob);
+    if (doc.hasSkinningV2) ok = ok && writeBytes(staging / "skinning.bin", serializeSkinningV2(doc.skinningV2));
+    if (doc.hasMorph) ok = ok && writeBytes(staging / "morph.bin", morphBlob);
+    // no morph in source: leave no stale morph.bin (removed above)
+    if (!doc.resourceBlob.empty()) ok = ok && writeBytes(staging / "resources.bin", doc.resourceBlob);
     for (const auto& m : doc.materials) {
         if (m.source.empty()) continue;
-        fs::path dst = root / "materials" / m.source;
-        if (!writeText(dst, m.shaderSource)) { err = "failed to write " + dst.string(); return false; }
+        if (!writeText(staging / "materials" / m.source, m.shaderSource)) ok = false;
     }
     if (!doc.resources.empty()) {
-        fs::create_directories(root / "textures", ec);
+        fs::create_directories(staging / "textures", ec);
         for (const auto& r : doc.resources) {
             std::string fn = r.name.empty() ? r.file : r.name;
             if (fn.empty()) continue;
@@ -223,11 +232,22 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
                 fn = (dot == std::string::npos ? fn : fn.substr(0, dot)) +
                      (r.format == 2 ? ".png" : ".ktx2");
             }
-            if (!writeBytes(root / "textures" / fn, r.data)) {
-                err = "failed to write texture " + fn; return false;
-            }
+            if (!writeBytes(staging / "textures" / fn, r.data)) ok = false;
         }
     }
+    if (!ok) { cleanupStaging(); err = "failed writing staging"; return false; }
+
+    // commit with checked rollback
+    if (hadRoot) { fs::rename(root, backup, ec); if (ec) { cleanupStaging(); err = "unpack commit: " + ec.message(); return false; } }
+    fs::rename(staging, root, ec);
+    if (ec) {
+        std::string msg = ec.message(); bool rollbackOk = true;
+        if (hadRoot) { std::error_code e2; fs::rename(backup, root, e2); rollbackOk = !e2; }
+        cleanupStaging();
+        err = "unpack commit failed: " + msg + (rollbackOk ? "; rolled back" : "; ROLLBACK FAILED, backup at: " + backup.string());
+        return false;
+    }
+    if (hadRoot) { std::error_code e3; fs::remove_all(backup, e3); }
     return true;
 }
 

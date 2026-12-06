@@ -185,6 +185,14 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
         r.file = rename(r.file);
     }
 
+    // validate morph BEFORE writing anything into the unpacked directory
+    std::vector<uint8_t> morphBlob;
+    if (doc.hasMorph) {
+        std::string mErr;
+        if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "morph: " + mErr; return false; }
+        if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "morph: " + mErr; return false; }
+    }
+
     fs::path root(dir);
     std::error_code ec;
     fs::create_directories(root / "materials", ec);
@@ -192,10 +200,6 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
     if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
     if (doc.hasMorph) {
-        std::string mErr;
-        if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "morph: " + mErr; return false; }
-        std::vector<uint8_t> morphBlob;
-        if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "morph: " + mErr; return false; }
         if (!writeBytes(root / "morph.bin", morphBlob)) { err = "failed to write morph.bin"; return false; }
     }
     if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {

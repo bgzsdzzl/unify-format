@@ -174,6 +174,18 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string*
     return m;
 }
 
+bool morphMatchesBasePose(const MorphData& m, uint32_t baseVertexCount, std::string& err) {
+    for (size_t i = 0; i < m.targets.size(); ++i) {
+        if (m.targets[i].vertexCount != baseVertexCount) {
+            err = "morph target " + std::to_string(i) + ": vertexCount " +
+                  std::to_string(m.targets[i].vertexCount) + " != base POSITION count " +
+                  std::to_string(baseVertexCount);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool validateMorph(const MorphData& m, std::string& err) {
     for (size_t i = 0; i < m.targets.size(); ++i) {
         const auto& t = m.targets[i];

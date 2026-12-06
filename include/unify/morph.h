@@ -47,4 +47,7 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok = nullptr,
 // Structural validation: names, channel bitmask, array sizes, finite deltas.
 bool validateMorph(const MorphData& m, std::string& err);
 
+// Cross-check every target's vertexCount against the base POSITION accessor count.
+bool morphMatchesBasePose(const MorphData& m, uint32_t baseVertexCount, std::string& err);
+
 } // namespace unify

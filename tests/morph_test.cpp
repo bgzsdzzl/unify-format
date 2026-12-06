@@ -158,8 +158,22 @@ int main() {
         bt.tangentDeltas = std::vector<float>(4, 0.0f);   // wrong size with kMorphTangent bit
         bad.morph.targets.push_back(bt);
         auto badOut = std::filesystem::temp_directory_path() / "unify_morph_bad_save.unify";
+        { std::error_code ec; std::filesystem::remove(badOut, ec); }   // clear stale output first
         CHECK(!sdk::save(bad, badOut.string(), serr), "sdk::save rejects invalid morph");
         CHECK(!std::filesystem::exists(badOut), "no malformed file written");
+        { std::error_code ec; std::filesystem::remove(badOut, ec); }   // clean up after
+
+        // vertexCount != base POSITION count is rejected (morphMatchesBasePose)
+        Document badVc = doc; std::string verr;
+        badVc.hasMorph = true; badVc.morph.targets.clear();
+        MorphTarget vt; vt.name = "x"; vt.vertexCount = 4; vt.channels = kMorphPosition;
+        vt.positionDeltas = std::vector<float>(12, 0.0f);   // valid internally, but base has 3 verts
+        badVc.morph.targets.push_back(vt);
+        auto badVcOut = std::filesystem::temp_directory_path() / "unify_morph_bad_vc.unify";
+        { std::error_code ec; std::filesystem::remove(badVcOut, ec); }
+        CHECK(!sdk::save(badVc, badVcOut.string(), verr), "sdk::save rejects vertexCount != base POSITION");
+        CHECK(!std::filesystem::exists(badVcOut), "no file written for vertexCount mismatch");
+        { std::error_code ec; std::filesystem::remove(badVcOut, ec); }
     }
 
     std::error_code ec; std::filesystem::remove(tmp, ec);

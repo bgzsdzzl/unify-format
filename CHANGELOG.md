@@ -18,6 +18,13 @@ All notable changes. UNIFY is pre-1.0 (`0.x`): **no backward-compatibility guara
 - `makeMorphTarget` can create tangent targets (**appended optional `tangentDeltas` arg, backward-compatible**) + sets `kMorphTangent`.
 - Docs no longer conflict: `README` v0.4; `docs/spec.md` §5.2 + §10 Morph v2 0.4 + `kMorphTangent`; UNIFY 0.3→0.4.
 - **`cli/version.rc` `0.2.1`→`0.4.0`** (`FILEVERSION`/`PRODUCTVERSION`/`FileVersion`/`ProductVersion`); **`installer/unify.nsi` `PRODUCT_VERSION` default `0.2`→`0.4.0`**; matches C API `UNIFY 0.4.0`. (Ideally share one version value; CI passes `-DPRODUCT_VERSION`.)
+### Fixed (2nd PR review round, Sourcery)
+- **`morphMatchesBasePose`** + `unify::basePositionCount`: `sdk::save`, `packDirectory`, `DirectoryAdapter::writeDocumentToDirectory`, and `validateDocument` now require **`morph.vertexCount == base POSITION accessor count`** before writing; `sdk::save`/`packDirectory`/directory-adapter **return error, no malformed `kSectionMorph`**. (`validateMorph` alone checks target-internal sizes only.)
+- **`DirectoryAdapter::writeDocumentToDirectory`** validates morph before serialization + returns error.
+- **`unify.nsi` `VIProductVersion`/`VIFileVersion`**: `VI_VERSION` now defaults to `${PRODUCT_VERSION}.0`, synced with `PRODUCT_VERSION` (no stale `0.2.1.0`).
+- **`unify_morph_json`** (C API) `buffer-too-small` on large valid summaries: **Python `morph_targets` retries with a growing output buffer** (C callers pass a bigger `jsonCap`); C API itself cannot grow a caller's buffer.
+- `morph_test`: removes stale `badOut` before/after; tests `vertexCount != base POSITION` rejection.
+- **`serializeMorph` itself returns `std::vector` and cannot report error**; safety is `validateMorph`+`morphMatchesBasePose` before calling + clamping; standalone misuse can still emit invalid bytes (pre-1.0 no-compat). C API `unify_morph_json` now includes `tangent`.
 ### Versioning
 - minor `0.3.6 -> 0.4.0`; `version=1` unchanged; **not 1.0**; pre-1.0 no backward-compat.
 

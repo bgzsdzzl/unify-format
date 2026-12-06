@@ -125,6 +125,7 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     if (doc.hasMorph) {
         std::string mErr;
         if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        if (!morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) { err = "invalid morph data: " + mErr; return false; }
         sections.push_back({ kSectionMorph, serializeMorph(doc.morph) });
     }
     return writeContainer(out, sections, err);
@@ -214,6 +215,16 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
         }
     }
     return true;
+}
+
+uint32_t basePositionCount(const Document& doc) {
+    for (const auto& p : doc.primitives) {
+        for (const auto& a : p.attributes) {
+            if (a.semantic == "POSITION" && a.accessor < doc.accessors.size())
+                return doc.accessors[a.accessor].count;
+        }
+    }
+    return 0;
 }
 
 bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
@@ -350,16 +361,7 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
     if (doc.hasMorph) {
         std::string mErr;
         if (!validateMorph(doc.morph, mErr)) errors.push_back("morph: " + mErr);
-        uint32_t baseVerts = 0;
-        for (const auto& p : doc.primitives) {
-            for (const auto& a : p.attributes) {
-                if (a.semantic == "POSITION" && a.accessor < doc.accessors.size()) {
-                    baseVerts = doc.accessors[a.accessor].count;
-                    break;
-                }
-            }
-            if (baseVerts) break;
-        }
+        uint32_t baseVerts = basePositionCount(doc);
         if (baseVerts) {
             for (size_t i = 0; i < doc.morph.targets.size(); ++i) {
                 if (doc.morph.targets[i].vertexCount != baseVerts)

@@ -70,6 +70,7 @@ bool save(const Document& doc, const std::string& path, std::string& err) {
     if (doc.hasMorph) {
         std::string mErr;
         if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        if (!morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) { err = "invalid morph data: " + mErr; return false; }
         secs.push_back({ kSectionMorph, serializeMorph(doc.morph) });
     }
     return writeContainer(path, secs, err);
@@ -219,6 +220,11 @@ private:
                     std::streamsize(doc.geometryBlob.size()));
         }
         if (doc.hasMorph) {
+            std::string mErr;
+            if (!validateMorph(doc.morph, mErr) || !morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) {
+                err = "invalid morph data: " + mErr;
+                return false;
+            }
             std::vector<uint8_t> mb = serializeMorph(doc.morph);
             std::ofstream f(root / "morph.bin", std::ios::binary);
             f.write(reinterpret_cast<const char*>(mb.data()), std::streamsize(mb.size()));

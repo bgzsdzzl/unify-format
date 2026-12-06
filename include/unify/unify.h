@@ -204,6 +204,7 @@ bool lzmaDecompress(const uint8_t* in, size_t len, const uint8_t* props, size_t 
 bool packDirectory(const std::string& dir, const std::string& out, std::string& err);
 bool unpackContainer(const std::string& in, const std::string& dir, std::string& err);
 bool validateDocument(const Document& doc, std::vector<std::string>& errors);
+uint32_t basePositionCount(const Document& doc);  // base mesh POSITION accessor count (0 if none)
 
 bool generateExample(const std::string& dir, std::string& err);
 bool generateRiggedExample(const std::string& dir, std::string& err);

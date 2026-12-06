@@ -137,12 +137,19 @@ def info(path) -> dict:
 def morph_targets(path) -> list:
     """Morph targets (kSectionMorph=8) as a list of dicts."""
     lib = load()
-    out = ctypes.create_string_buffer(_JSON_CAP)
     err = ctypes.create_string_buffer(_ERR_CAP)
-    rc = lib.unify_morph_json(_cstr(path), out, _JSON_CAP, err, _ERR_CAP)
-    if rc != 0:
-        raise UnifyError(_decode(err))
-    return json.loads(_decode(out))
+    cap = _JSON_CAP
+    # grow output buffer to fit large morph summaries instead of failing on a fixed cap
+    for _ in range(12):
+        out = ctypes.create_string_buffer(cap)
+        rc = lib.unify_morph_json(_cstr(path), out, cap, err, _ERR_CAP)
+        if rc == -1 and b"buffer too small" in err.value.lower():
+            cap *= 2
+            continue
+        if rc != 0:
+            raise UnifyError(_decode(err))
+        return json.loads(_decode(out))
+    raise UnifyError("morph JSON too large after growing buffer")
 
 
 def pack(directory, out_unify) -> None:

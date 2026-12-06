@@ -124,9 +124,10 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     if (doc.hasSkinningV2) sections.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
     if (doc.hasMorph) {
         std::string mErr;
-        if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
-        if (!morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) { err = "invalid morph data: " + mErr; return false; }
-        sections.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+        if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        std::vector<uint8_t> morphBlob;
+        if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        sections.push_back({ kSectionMorph, std::move(morphBlob) });
     }
     return writeContainer(out, sections, err);
 }
@@ -190,7 +191,13 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     if (!writeText(root / "manifest.txt", emitManifest(doc))) { err = "failed to write manifest.txt"; return false; }
     if (!writeBytes(root / "geometry.bin", doc.geometryBlob)) { err = "failed to write geometry.bin"; return false; }
     if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
-    if (doc.hasMorph && !writeBytes(root / "morph.bin", serializeMorph(doc.morph))) { err = "failed to write morph.bin"; return false; }
+    if (doc.hasMorph) {
+        std::string mErr;
+        if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "morph: " + mErr; return false; }
+        std::vector<uint8_t> morphBlob;
+        if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "morph: " + mErr; return false; }
+        if (!writeBytes(root / "morph.bin", morphBlob)) { err = "failed to write morph.bin"; return false; }
+    }
     if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
         err = "failed to write resources.bin"; return false;
     }
@@ -212,6 +219,31 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
             if (!writeBytes(root / "textures" / fn, r.data)) {
                 err = "failed to write texture " + fn; return false;
             }
+        }
+    }
+    return true;
+}
+
+bool morphMatchesBasePoseDoc(const Document& doc, std::string& err) {
+    if (!doc.hasMorph || doc.morph.targets.empty()) return true;
+    std::vector<uint32_t> poseCounts;
+    for (const auto& p : doc.primitives) {
+        for (const auto& a : p.attributes) {
+            if (a.semantic == "POSITION" && a.accessor < doc.accessors.size())
+                poseCounts.push_back(doc.accessors[a.accessor].count);
+        }
+    }
+    if (poseCounts.empty()) { err = "morph present but no base POSITION accessor"; return false; }
+    uint32_t base = poseCounts.front();
+    for (uint32_t c : poseCounts) {
+        if (c != base) { err = "morph: base POSITION accessor counts differ"; return false; }
+    }
+    for (size_t i = 0; i < doc.morph.targets.size(); ++i) {
+        if (doc.morph.targets[i].vertexCount != base) {
+            err = "morph target " + std::to_string(i) + ": vertexCount " +
+                  std::to_string(doc.morph.targets[i].vertexCount) + " != base POSITION count " +
+                  std::to_string(base);
+            return false;
         }
     }
     return true;
@@ -361,14 +393,7 @@ bool validateDocument(const Document& doc, std::vector<std::string>& errors) {
     if (doc.hasMorph) {
         std::string mErr;
         if (!validateMorph(doc.morph, mErr)) errors.push_back("morph: " + mErr);
-        uint32_t baseVerts = basePositionCount(doc);
-        if (baseVerts) {
-            for (size_t i = 0; i < doc.morph.targets.size(); ++i) {
-                if (doc.morph.targets[i].vertexCount != baseVerts)
-                    errors.push_back("morph target " + std::to_string(i) +
-                                     ": vertexCount != base POSITION count " + std::to_string(baseVerts));
-            }
-        }
+        { std::string bErr; if (!morphMatchesBasePoseDoc(doc, bErr)) errors.push_back(bErr); }
     }
     return errors.empty();
 }

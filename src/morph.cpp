@@ -113,9 +113,23 @@ std::vector<uint8_t> serializeMorph(const MorphData& m) {
         if (t.channels & kMorphNormal)
             for (float f : t.normalDeltas) putF32(b, f);
         if (t.channels & kMorphTangent)
-            for (size_t i = 0; i < size_t(t.vertexCount) * 3 && i < t.tangentDeltas.size(); ++i) putF32(b, t.tangentDeltas[i]);
+            for (float f : t.tangentDeltas) putF32(b, f);   // unchecked legacy; use serializeMorphChecked
     }
     return b;
+}
+
+bool serializeMorphChecked(const MorphData& m, std::vector<uint8_t>& out, std::string& err) {
+    out.clear();
+    std::string verr;
+    if (!validateMorph(m, verr)) { err = verr; return false; }
+    for (const auto& t : m.targets) {
+        const size_t need = size_t(t.vertexCount) * 3;
+        if ((t.channels & kMorphPosition) && t.positionDeltas.size() != need) { err = "morph '" + t.name + "': position size"; return false; }
+        if ((t.channels & kMorphNormal) && t.normalDeltas.size() != need) { err = "morph '" + t.name + "': normal size"; return false; }
+        if ((t.channels & kMorphTangent) && t.tangentDeltas.size() != need) { err = "morph '" + t.name + "': tangent size"; return false; }
+    }
+    out = serializeMorph(m);
+    return true;
 }
 
 MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string* err) {
@@ -129,20 +143,26 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string*
     if (r.u16() != kMorphMagic) return fail("morph: bad magic");
     if (r.u16() != kMorphVersion) return fail("morph: unsupported version");
     uint32_t count = r.u32();
-    if (!r.ok || count > 100000) return fail("morph: bad target count");
+    if (!r.ok || count > kMaxMorphTargets) return fail("morph: bad target count");
     m.targets.reserve(count);
+    size_t totalFloats = 0;
     for (uint32_t k = 0; k < count; ++k) {
         MorphTarget t;
         t.name = r.str();
         t.vertexCount = r.u32();
         t.channels = r.u32();
         if (!r.ok) return fail("morph: truncated target header");
-        if (t.vertexCount == 0 || t.vertexCount > 100000000)
+        if (t.vertexCount == 0 || t.vertexCount > kMaxMorphVerticesPerTarget)
             return fail("morph: bad vertexCount");
         const size_t need = size_t(t.vertexCount) * 3;
         const uint32_t channelCount = (t.channels & kMorphPosition ? 1u : 0u) +
                                       (t.channels & kMorphNormal ? 1u : 0u) +
                                       (t.channels & kMorphTangent ? 1u : 0u);
+        // bound aggregate decoded memory BEFORE reserving
+        size_t thisFloats = need * channelCount;
+        if (thisFloats > kMaxMorphDecodedFloats || totalFloats + thisFloats > kMaxMorphDecodedFloats)
+            return fail("morph: decoded size exceeds memory limit");
+        totalFloats += thisFloats;
         if (channelCount && (need > (r.n - r.i) / 4 / channelCount))
             return fail("morph: truncated delta array");
         if (t.channels & kMorphPosition) {

@@ -139,12 +139,16 @@ def morph_targets(path) -> list:
     lib = load()
     err = ctypes.create_string_buffer(_ERR_CAP)
     cap = _JSON_CAP
-    # grow output buffer to fit large morph summaries instead of failing on a fixed cap
-    for _ in range(12):
+    # grow output buffer to fit large morph summaries instead of failing on a fixed cap;
+    # bound growth to max positive C int capacity accepted by unify_morph_json
+    _MAX_C_INT = 0x7FFFFFFF
+    for _ in range(64):
         out = ctypes.create_string_buffer(cap)
         rc = lib.unify_morph_json(_cstr(path), out, cap, err, _ERR_CAP)
         if rc == -1 and b"buffer too small" in err.value.lower():
-            cap *= 2
+            if cap >= _MAX_C_INT:
+                raise UnifyError("morph JSON too large: exceeds max C int buffer capacity")
+            cap = min(cap * 2, _MAX_C_INT)
             continue
         if rc != 0:
             raise UnifyError(_decode(err))

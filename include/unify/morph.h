@@ -12,6 +12,10 @@ namespace unify {
 constexpr uint16_t kSectionMorph = 8;      // optional additive section
 constexpr uint16_t kMorphMagic = 0x4F4D;   // "MO" little-endian marker
 constexpr uint16_t kMorphVersion = 1;
+// defensive limits against crafted assets exhausting memory
+constexpr uint32_t kMaxMorphTargets = 100000;
+constexpr uint32_t kMaxMorphVerticesPerTarget = 16777216;  // 16M verts/target
+constexpr size_t   kMaxMorphDecodedFloats = 268435456;      // aggregate decoded-float budget (~1 GiB)
 
 enum MorphChannel : uint32_t {
     kMorphPosition = 1u,  // positionDeltas present (xyz per vertex)
@@ -40,7 +44,9 @@ bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
                      const std::vector<float>* tangentDeltas = nullptr);
 
 // Compact little-endian binary; fully symmetric with the container's per-section CRC/LZMA.
-std::vector<uint8_t> serializeMorph(const MorphData& m);
+std::vector<uint8_t> serializeMorph(const MorphData& m);   // legacy unchecked; prefer serializeMorphChecked
+// Checked: validateMorph + exact 3*vertexCount arrays; never silently truncate; returns false + err.
+bool serializeMorphChecked(const MorphData& m, std::vector<uint8_t>& out, std::string& err);
 MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok = nullptr,
                            std::string* err = nullptr);
 

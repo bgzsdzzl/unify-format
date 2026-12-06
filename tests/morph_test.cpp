@@ -149,6 +149,22 @@ int main() {
         CHECK(!makeMorphTarget("bad_tan", 1, zero, nullptr, tt, terr, &badTan), "makeMorphTarget reject short tangent");
     }
 
+    // serializeMorphChecked: no silent truncation / no short output; invalid -> false
+    {
+        MorphTarget ct; ct.name="c"; ct.vertexCount=1; ct.channels=kMorphPosition|kMorphTangent;
+        ct.positionDeltas={0,0,0};
+        ct.tangentDeltas={1,0,0, 9,9,9};   // oversized
+        MorphData cm; cm.targets={ct};
+        std::vector<uint8_t> cout; std::string cerr2;
+        CHECK(!serializeMorphChecked(cm, cout, cerr2) && cout.empty(), "serializeMorphChecked reject oversized tangent");
+        ct.tangentDeltas={1,0};            // short
+        cm.targets={ct};
+        CHECK(!serializeMorphChecked(cm, cout, cerr2) && cout.empty(), "serializeMorphChecked reject short tangent");
+        ct.tangentDeltas={1,0,0};
+        cm.targets={ct};
+        CHECK(serializeMorphChecked(cm, cout, cerr2) && !cout.empty(), "serializeMorphChecked valid");
+    }
+
     // sdk::save rejects invalid morph data (no malformed kSectionMorph written)
     {
         Document bad = doc; std::string serr;

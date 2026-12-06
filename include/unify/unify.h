@@ -205,6 +205,9 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
 bool unpackContainer(const std::string& in, const std::string& dir, std::string& err);
 bool validateDocument(const Document& doc, std::vector<std::string>& errors);
 uint32_t basePositionCount(const Document& doc);  // base mesh POSITION accessor count (0 if none)
+// morph + base-POSITION consistency: require base POSITION, consistent counts across all POSITION
+// accessors, and morph vertexCount == base count; reject missing base. 
+bool morphMatchesBasePoseDoc(const Document& doc, std::string& err);
 
 bool generateExample(const std::string& dir, std::string& err);
 bool generateRiggedExample(const std::string& dir, std::string& err);

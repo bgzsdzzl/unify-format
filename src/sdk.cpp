@@ -69,9 +69,10 @@ bool save(const Document& doc, const std::string& path, std::string& err) {
     if (doc.hasSkinningV2) secs.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
     if (doc.hasMorph) {
         std::string mErr;
-        if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
-        if (!morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) { err = "invalid morph data: " + mErr; return false; }
-        secs.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+        if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        std::vector<uint8_t> morphBlob;
+        if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        secs.push_back({ kSectionMorph, std::move(morphBlob) });
     }
     return writeContainer(path, secs, err);
 }
@@ -204,46 +205,73 @@ public:
     }
 
 private:
+    // Atomic, no partial/mixed output: validate first; write to a staging dir;
+    // commit (dest->backup, staging->dest) with rollback; no stale morph.bin.
+    static bool putFile(const std::filesystem::path& p, const void* data, size_t n) {
+        std::error_code ec;
+        if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+        std::ofstream f(p, std::ios::binary);
+        if (!f) return false;
+        if (n) f.write(reinterpret_cast<const char*>(data), std::streamsize(n));
+        f.flush();
+        return bool(f);
+    }
     static bool writeDocumentToDirectory(const Document& doc, const std::string& dir,
                                          std::string& err) {
-        std::string mf = emitManifest(doc);
+        namespace fs = std::filesystem;
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
-        std::filesystem::path root(dir);
-        {
-            std::ofstream f(root / "manifest.txt", std::ios::binary);
-            f.write(mf.data(), std::streamsize(mf.size()));
-        }
-        {
-            std::ofstream f(root / "geometry.bin", std::ios::binary);
-            f.write(reinterpret_cast<const char*>(doc.geometryBlob.data()),
-                    std::streamsize(doc.geometryBlob.size()));
-        }
+
+        // 1) validate everything BEFORE touching the destination
+        std::vector<uint8_t> morphBlob;
         if (doc.hasMorph) {
             std::string mErr;
-            if (!validateMorph(doc.morph, mErr) || !morphMatchesBasePose(doc.morph, basePositionCount(doc), mErr)) {
-                err = "invalid morph data: " + mErr;
-                return false;
-            }
-            std::vector<uint8_t> mb = serializeMorph(doc.morph);
-            std::ofstream f(root / "morph.bin", std::ios::binary);
-            f.write(reinterpret_cast<const char*>(mb.data()), std::streamsize(mb.size()));
+            if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "invalid morph data: " + mErr; return false; }
+            if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "invalid morph data: " + mErr; return false; }
         }
-        std::filesystem::create_directories(root / "materials", ec);
+
+        // 2) stage into a sibling temp directory (same filesystem for atomic rename)
+        std::string mf = emitManifest(doc);
+        fs::path dest(dir);
+        fs::path staging = dest; staging += ".unify_stage_tmp";
+        fs::path backup  = dest; backup  += ".unify_backup_tmp";
+        fs::remove_all(staging, ec); fs::remove_all(backup, ec);
+        auto cleanupStaging = [&]() { std::error_code e; fs::remove_all(staging, e); };
+        if (!fs::create_directories(staging, ec)) { err = "cannot create staging dir"; return false; }
+
+        bool ok = true;
+        ok = ok && putFile(staging / "manifest.txt", mf.data(), mf.size());
+        ok = ok && putFile(staging / "geometry.bin", doc.geometryBlob.data(), doc.geometryBlob.size());
+        if (doc.hasMorph) ok = ok && putFile(staging / "morph.bin", morphBlob.data(), morphBlob.size());
+        fs::create_directories(staging / "materials", ec);
         for (const auto& m : doc.materials) {
             if (m.source.empty()) continue;
-            std::ofstream f(root / "materials" / m.source, std::ios::binary);
-            f.write(m.shaderSource.data(), std::streamsize(m.shaderSource.size()));
+            ok = ok && putFile(staging / "materials" / m.source, m.shaderSource.data(), m.shaderSource.size());
         }
         if (!doc.resources.empty()) {
-            std::filesystem::create_directories(root / "textures", ec);
+            fs::create_directories(staging / "textures", ec);
             for (const auto& r : doc.resources) {
                 std::string fn = r.format == 2 ? r.name : r.file;
                 if (fn.empty()) fn = r.name;
-                std::ofstream f(root / "textures" / fn, std::ios::binary);
-                f.write(reinterpret_cast<const char*>(r.data.data()), std::streamsize(r.data.size()));
+                ok = ok && putFile(staging / "textures" / fn, r.data.data(), r.data.size());
             }
         }
+        if (!ok) { cleanupStaging(); err = "failed writing staging"; return false; }
+
+        // 3) commit with rollback; nothing partial left behind
+        bool hadDest = fs::exists(dest, ec);
+        if (hadDest) {
+            fs::rename(dest, backup, ec);
+            if (ec) { cleanupStaging(); err = "commit: cannot move existing dest aside: " + ec.message(); return false; }
+        }
+        fs::rename(staging, dest, ec);
+        if (ec) {
+            std::string msg = ec.message();
+            if (hadDest) { std::error_code e2; fs::rename(backup, dest, e2); }  // rollback
+            cleanupStaging();
+            err = "commit failed, rolled back: " + msg;
+            return false;
+        }
+        if (hadDest) { std::error_code e3; fs::remove_all(backup, e3); }
         return true;
     }
 };

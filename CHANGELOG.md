@@ -13,7 +13,7 @@ All notable changes. UNIFY is pre-1.0 (`0.x`): **no backward-compatibility guara
 ### Docs
 - `docs/spec.md` §5.2 `kMorphTangent=4` + `tangentDeltas`; `README` Morph v2 0.4; this `CHANGELOG.md`.
 ### Fixed (PR review, Sourcery + human)
-- `serializeMorph` clamps `tangentDeltas` to `3*vertexCount`; `sdk::save` + `packDirectory` **`validateMorph` before serializing and return error on invalid morph** (no malformed `kSectionMorph` written).
+- `sdk::save` + `packDirectory` validate before serializing + return error on invalid morph; `serializeMorphChecked`; no malformed `kSectionMorph` written. (see rounds 2-3; `serializeMorph` itself is legacy unchecked.)
 - C API `unify_morph_json` now emits **`"tangent"`** alongside `position`/`normal`.
 - `makeMorphTarget` can create tangent targets (**appended optional `tangentDeltas` arg, backward-compatible**) + sets `kMorphTangent`.
 - Docs no longer conflict: `README` v0.4; `docs/spec.md` §5.2 + §10 Morph v2 0.4 + `kMorphTangent`; UNIFY 0.3→0.4.
@@ -24,7 +24,14 @@ All notable changes. UNIFY is pre-1.0 (`0.x`): **no backward-compatibility guara
 - **`unify.nsi` `VIProductVersion`/`VIFileVersion`**: `VI_VERSION` now defaults to `${PRODUCT_VERSION}.0`, synced with `PRODUCT_VERSION` (no stale `0.2.1.0`).
 - **`unify_morph_json`** (C API) `buffer-too-small` on large valid summaries: **Python `morph_targets` retries with a growing output buffer** (C callers pass a bigger `jsonCap`); C API itself cannot grow a caller's buffer.
 - `morph_test`: removes stale `badOut` before/after; tests `vertexCount != base POSITION` rejection.
-- **`serializeMorph` itself returns `std::vector` and cannot report error**; safety is `validateMorph`+`morphMatchesBasePose` before calling + clamping; standalone misuse can still emit invalid bytes (pre-1.0 no-compat). C API `unify_morph_json` now includes `tangent`.
+- **`serializeMorph` itself returns `std::vector` and cannot report error**; **use `serializeMorphChecked`**; `serializeMorph` no longer truncates (removed clamp); standalone misuse can still emit invalid bytes (pre-1.0 no-compat). C API `unify_morph_json` now includes `tangent`.
+### Fixed (3rd PR review round, Sourcery; user: "aim for perfect, no shortcuts")
+- **Atomic directory import**: `DirectoryAdapter::writeDocumentToDirectory` validate-first → **staging temp dir → atomic commit (dest→backup, staging→dest) → rollback on any failure**; no partial/mixed output, no stale `morph.bin`. (replaces simple reorder.)
+- **Crafted-asset memory**: `deserializeMorph` **`kMaxMorphTargets` + `kMaxMorphVerticesPerTarget` + aggregate `kMaxMorphDecodedFloats` bound before reserving** (no ~1 GiB reserve from a crafted `vertexCount`).
+- **`morphMatchesBasePoseDoc`**: `validateDocument` + `sdk::save` + `packDirectory` + `unpackContainer` + `DirectoryAdapter` **reject morph without base POSITION, reject differing POSITION counts across all primitives, verify `vertexCount == base`, reject missing base POSITION**. `unpackContainer` checks before writing `morph.bin`.
+- **`unpackContainer`** uses `serializeMorphChecked`.
+- **`serializeMorphChecked`** (checked API): `validateMorph` + exact `3*vertexCount`, **no silent truncation**; **`serializeMorph` no longer clamps**; `sdk::save`/`packDirectory` use checked.
+- **Python `morph_targets`**: growth **bounded to `0x7FFFFFFF`** + controlled `UnifyError`, no overflow beyond C `int`.
 ### Versioning
 - minor `0.3.6 -> 0.4.0`; `version=1` unchanged; **not 1.0**; pre-1.0 no backward-compat.
 

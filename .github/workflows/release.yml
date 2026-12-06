@@ -43,7 +43,7 @@ jobs:
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'osslsigncode.zip'
           $dir = Join-Path $env:RUNNER_TEMP 'osslsigncode'
-          Invoke-WebRequest -Uri 'https://github.com/osslsigncode/osslsigncode/releases/download/2.16/osslsigncode-2.16-windows-amd64.zip' -OutFile $zip -UseBasicParsing
+          Invoke-WebRequest -Uri 'https://github.com/mtrojnar/osslsigncode/releases/download/2.16/osslsigncode-2.16-windows-amd64.zip' -OutFile $zip -UseBasicParsing
           Expand-Archive -Path $zip -DestinationPath $dir -Force
           $exe = (Get-ChildItem -Recurse -Path $dir -Filter osslsigncode.exe | Select-Object -First 1).FullName
           "UNIFY_OSSLSIGNCODE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append

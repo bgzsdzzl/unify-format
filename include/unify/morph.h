@@ -16,6 +16,7 @@ constexpr uint16_t kMorphVersion = 1;
 enum MorphChannel : uint32_t {
     kMorphPosition = 1u,  // positionDeltas present (xyz per vertex)
     kMorphNormal = 2u,    // normalDeltas present (xyz per vertex)
+    kMorphTangent = 4u,   // tangentDeltas present (xyz per vertex) — Morph v2
 };
 
 struct MorphTarget {
@@ -24,6 +25,7 @@ struct MorphTarget {
     uint32_t channels = kMorphPosition;
     std::vector<float> positionDeltas;  // 3 * vertexCount
     std::vector<float> normalDeltas;    // 3 * vertexCount
+    std::vector<float> tangentDeltas;   // 3 * vertexCount (Morph v2)
 };
 
 struct MorphData {

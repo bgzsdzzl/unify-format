@@ -1,0 +1,21 @@
+<!-- SPDX-FileCopyrightText: 2026 bgzsdzzl -->
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+# Changelog
+
+All notable changes. UNIFY is pre-1.0 (`0.x`): **no backward-compatibility guarantee**; container `version=1`; sections additive. Released per **one area per version**; docs updated in lockstep. See `docs/spec.md`, `docs/SDK.md`, `README.md`. Feature branch + PR; releases triggered by `v*` tag after PR merge (not direct Releases API); **not 1.0**. Earlier `0.3.x` history not exhaustively restated here.
+
+## [Unreleased]
+
+## [0.4.0] — Morph v2 (tangent deltas)
+### Added
+- `kMorphTangent = 4` (`unify::MorphChannel`): per-vertex **tangent deltas** in `kSectionMorph=8`, additive; serialized after position/normal; safe deserialize + `validateMorph` finite/size checks; `unify morph` shows `tan=`.
+- (`kSectionMorph=8`, `kMorphVersion=1`, `serializeMorph`/`deserializeMorph`, `morph.bin`, `unify pack/unpack`, `sdk::load/save`, `unify validate`.)
+### Docs
+- `docs/spec.md` §5.2 `kMorphTangent=4` + `tangentDeltas`; `README` Morph v2 0.4; this `CHANGELOG.md`.
+### Versioning
+- minor `0.3.6 -> 0.4.0`; `version=1` unchanged; **not 1.0**; pre-1.0 no backward-compat.
+
+## [0.3.x] — (prior; summarized, not per-patch)
+- `kSectionMorph=8` Morph targets; `kSectionSkinning=7` Skinning v2 (N-bone + DQS + repair + f32/u16); restrained shader-chain `shader-check` + SPIR-V sidecar (no embedded compiled output; HLSL authoritative); stable **C ABI `unify_c`, `unify_abi_version=1`** + **Python `bindings/python`**; Blender + UE integration; C++17 + additive sections; `version=1`, pre-1.0.
+- Real fixes: `b.IOR`, raytrace `EvaluateSurfaceRT` nesting/`}` order, CLI skinning-v2 load; container CRC/LZMA hardening.
+- Distribution/signing hardened to `v0.3.6`: **`osslsigncode` 2.16** (`mtrojnar/osslsigncode`, not old choco), **built-in RFC3161 TSA, no remote timestamp, no hang** (`-TSA-key/-TSA-certs`, `Kill`, `timeout-minutes`, `UNIFY_CODESIGN_PFX_*` + `UNIFY_TSA_*`, offline UNIFY Root CA + EKU=timeStamping TSA cert, root trust), CI YAML no duplicate keys, `UNIFY_CODESIGN_PFX_PASS`, CI download `mtrojnar` zip + `UNIFY_OSSLSIGNCODE`. (`signtool+Kill` also works.) Details in `docs/spec.md` + `installer/`.

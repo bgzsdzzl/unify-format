@@ -28,6 +28,25 @@ int main() {
     CHECK(makeMorphTarget("n", 3, {0,0,0,0,0,0,0,0,0}, &nrm, t, err), "morph with normals");
     CHECK(t.channels == (kMorphPosition | kMorphNormal), "morph normal channel bit");
 
+    // Morph v2: tangent deltas channel
+    {
+        MorphTarget t3; t3.name = "tangent"; t3.vertexCount = 1; t3.channels = kMorphPosition | kMorphTangent;
+        t3.positionDeltas = {0,0,0}; t3.tangentDeltas = {1,0,0};
+        MorphData md; md.targets = {t3};
+        std::string terr; CHECK(validateMorph(md, terr), "morph tangent validate");
+        std::vector<uint8_t> tb = serializeMorph(md);
+        bool tok = false;
+        MorphData trt = deserializeMorph(tb, &tok, nullptr);
+        CHECK(tok, "morph tangent roundtrip ok");
+        CHECK(trt.targets.size() == 1 && (trt.targets[0].channels & kMorphTangent), "morph tangent channel bit");
+        CHECK(trt.targets[0].tangentDeltas.size() == 3 && trt.targets[0].tangentDeltas[0] == 1.0f, "morph tangent delta");
+        CHECK(trt.targets[0].positionDeltas.size() == 3, "morph position kept with tangent");
+        // non-finite tangent rejected
+        t3.tangentDeltas[0] = std::numeric_limits<float>::quiet_NaN();
+        MorphData bad; bad.targets = {t3};
+        CHECK(!validateMorph(bad, terr), "morph reject NaN tangent");
+    }
+
     // serialize / deserialize round trip
     MorphData m;
     MorphTarget a; a.name = "A"; a.vertexCount = 2; a.channels = kMorphPosition;

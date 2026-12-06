@@ -191,9 +191,10 @@ u32 targetCount
 for each:
   str name (u32 len + UTF-8 bytes)
   u32 vertexCount                    // 必须等于基础网格 POSITION accessor count
-  u32 channels                       // bit0 kMorphPosition=1, bit1 kMorphNormal=2
+  u32 channels                       // bit0 kMorphPosition=1, bit1 kMorphNormal=2, bit2 kMorphTangent=4 (Morph v2)
   f32 positionDeltas[3*vertexCount]  // if bit0; 每顶点 xyz 相对位移
   f32 normalDeltas[3*vertexCount]    // if bit1; 每顶点 xyz 法线位移
+  f32 tangentDeltas[3*vertexCount]   // if bit2; 每顶点 xyz 切线位移（Morph v2，`kMorphTangent=4`）
 ```
 
 校验：name 非空、`vertexCount>0`、delta 数量精确 `3*vertexCount`、**所有 float 有限**、channels 位一致、无 trailing bytes、`vertexCount == base POSITION count`。反序列化对恶意输入做边界检查（不越界、先校验再分配）。

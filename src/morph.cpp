@@ -103,6 +103,8 @@ std::vector<uint8_t> serializeMorph(const MorphData& m) {
             for (float f : t.positionDeltas) putF32(b, f);
         if (t.channels & kMorphNormal)
             for (float f : t.normalDeltas) putF32(b, f);
+        if (t.channels & kMorphTangent)
+            for (float f : t.tangentDeltas) putF32(b, f);
     }
     return b;
 }
@@ -130,7 +132,8 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string*
             return fail("morph: bad vertexCount");
         const size_t need = size_t(t.vertexCount) * 3;
         const uint32_t channelCount = (t.channels & kMorphPosition ? 1u : 0u) +
-                                      (t.channels & kMorphNormal ? 1u : 0u);
+                                      (t.channels & kMorphNormal ? 1u : 0u) +
+                                      (t.channels & kMorphTangent ? 1u : 0u);
         if (channelCount && (need > (r.n - r.i) / 4 / channelCount))
             return fail("morph: truncated delta array");
         if (t.channels & kMorphPosition) {
@@ -141,11 +144,17 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string*
             t.normalDeltas.reserve(need);
             for (size_t i = 0; i < need; ++i) t.normalDeltas.push_back(r.f32());
         }
+        if (t.channels & kMorphTangent) {
+            t.tangentDeltas.reserve(need);
+            for (size_t i = 0; i < need; ++i) t.tangentDeltas.push_back(r.f32());
+        }
         if (!r.ok) return fail("morph: truncated delta array");
         if (t.positionDeltas.size() != need && (t.channels & kMorphPosition))
             return fail("morph: position delta size mismatch");
         if (t.normalDeltas.size() != need && (t.channels & kMorphNormal))
             return fail("morph: normal delta size mismatch");
+        if (t.tangentDeltas.size() != need && (t.channels & kMorphTangent))
+            return fail("morph: tangent delta size mismatch");
         m.targets.push_back(std::move(t));
     }
     if (r.i != b.size()) return fail("morph: trailing bytes");
@@ -181,6 +190,16 @@ bool validateMorph(const MorphData& m, std::string& err) {
             }
         } else if (!t.normalDeltas.empty()) {
             err = "morph target '" + t.name + "': normal deltas without channel bit"; return false;
+        }
+        if (t.channels & kMorphTangent) {
+            if (t.tangentDeltas.size() != need) {
+                err = "morph target '" + t.name + "': bad tangent delta count"; return false;
+            }
+            for (float f : t.tangentDeltas) if (!std::isfinite(f)) {
+                err = "morph target '" + t.name + "': non-finite tangent delta"; return false;
+            }
+        } else if (!t.tangentDeltas.empty()) {
+            err = "morph target '" + t.name + "': tangent deltas without channel bit"; return false;
         }
     }
     return true;

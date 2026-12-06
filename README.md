@@ -11,7 +11,7 @@
 - **混合着色器**：按层栈生成能量守恒的 HLSL，编译期 permutation（full/lite × raster/raytrace），零权重层静态剔除
 - **纹理**：默认 PNG（只在更小时替换），可选 KTX2/ETC1S
 - **骨骼动画**：joints + 逆绑定矩阵 + 关键帧通道；**v1 每顶点 4 权重** + **Skinning v2（0.2）N-bone + 双四元数 DQS + 权重诊断/修复 + Float32 无损/UInt16 量化 + LZMA**（见 docs/spec.md §5.1；`include/unify/skinning.h`，`kSectionSkinning=7 + sdk::load/save + pack/unpack + validate + `unify skin-upgrade``）
-- **Morph targets（0.3）**：可选 additive `kSectionMorph=8` blend shapes（每顶点 position/normal 相对位移，`morph.bin`，见 docs/spec.md §5.2；`include/unify/morph.h`，`unify morph`）
+- **Morph targets（0.3 + Morph v2 0.4）**：可选 additive `kSectionMorph=8` blend shapes（每顶点 position/normal/**tangent `kMorphTangent=4`** 相对位移，`morph.bin`，见 docs/spec.md §5.2；`include/unify/morph.h`，`unify morph`）
 - **可选克制着色链**：HLSL 源码 + 生成变体始终权威；可选外部 **DXC** 语法检查 `unify shader-check` + SPIR-V **旁车** `unify shader-spirv`，**不向资产嵌入编译产物**，资产仍通用（docs/spec.md §4）
 - **语言绑定**：稳定 **C ABI**（`include/unify/c_api.h`，共享库 `unify_c`→`unify.dll`/`libunify.so`）+ **Python** ctypes（`bindings/python`，`unify.pack/validate/info/morph_targets/shader_check/shader_spirv`）
 - **SDK**：`IAssetAdapter` 四个回调即可让自有资产类型进/出 UNIFY，CMake `add_subdirectory` 直接嵌入

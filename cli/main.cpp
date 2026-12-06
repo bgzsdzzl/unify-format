@@ -213,7 +213,8 @@ int main(int argc, char** argv) {
             std::cout << "  morph[" << i << "]: " << t.name
                       << ", verts=" << t.vertexCount
                       << ", pos=" << ((t.channels & unify::kMorphPosition) ? 1 : 0)
-                      << ", nrm=" << ((t.channels & unify::kMorphNormal) ? 1 : 0) << "\n";
+                      << ", nrm=" << ((t.channels & unify::kMorphNormal) ? 1 : 0)
+                      << ", tan=" << ((t.channels & unify::kMorphTangent) ? 1 : 0) << "\n";
         }
         return 0;
     }

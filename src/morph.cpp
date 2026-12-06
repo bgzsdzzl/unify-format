@@ -122,6 +122,16 @@ bool serializeMorphChecked(const MorphData& m, std::vector<uint8_t>& out, std::s
     out.clear();
     std::string verr;
     if (!validateMorph(m, verr)) { err = verr; return false; }
+    // enforce every limit deserializeMorph enforces (can't write what we can't reload)
+    if (m.targets.size() > kMaxMorphTargets) { err = "morph: target count exceeds kMaxMorphTargets"; return false; }
+    size_t totalFloats = 0;
+    for (const auto& t : m.targets) {
+        if (t.name.size() > 65535) { err = "morph '" + t.name + "': name too long"; return false; }
+        if (t.vertexCount > kMaxMorphVerticesPerTarget) { err = "morph '" + t.name + "': vertexCount exceeds kMaxMorphVerticesPerTarget"; return false; }
+        totalFloats += size_t(t.vertexCount) * 3 *
+            (((t.channels & kMorphPosition)?1u:0u) + ((t.channels & kMorphNormal)?1u:0u) + ((t.channels & kMorphTangent)?1u:0u));
+        if (totalFloats > kMaxMorphDecodedFloats) { err = "morph: decoded size exceeds kMaxMorphDecodedFloats"; return false; }
+    }
     for (const auto& t : m.targets) {
         const size_t need = size_t(t.vertexCount) * 3;
         if ((t.channels & kMorphPosition) && t.positionDeltas.size() != need) { err = "morph '" + t.name + "': position size"; return false; }
@@ -194,6 +204,8 @@ MorphData deserializeMorph(const std::vector<uint8_t>& b, bool* ok, std::string*
     return m;
 }
 
+constexpr uint32_t kMorphKnownChannels = kMorphPosition | kMorphNormal | kMorphTangent;
+
 bool morphMatchesBasePose(const MorphData& m, uint32_t baseVertexCount, std::string& err) {
     for (size_t i = 0; i < m.targets.size(); ++i) {
         if (m.targets[i].vertexCount != baseVertexCount) {
@@ -211,6 +223,7 @@ bool validateMorph(const MorphData& m, std::string& err) {
         const auto& t = m.targets[i];
         if (t.name.empty()) { err = "morph target " + std::to_string(i) + ": empty name"; return false; }
         if (t.vertexCount == 0) { err = "morph target '" + t.name + "': zero vertexCount"; return false; }
+        if (t.channels & ~kMorphKnownChannels) { err = "morph target '" + t.name + "': unknown channel bits"; return false; }
         const size_t need = size_t(t.vertexCount) * 3;
         if (t.channels & kMorphPosition) {
             if (t.positionDeltas.size() != need) {

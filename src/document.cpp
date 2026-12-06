@@ -201,6 +201,9 @@ bool unpackContainer(const std::string& in, const std::string& dir, std::string&
     if (doc.hasSkinningV2 && !writeBytes(root / "skinning.bin", serializeSkinningV2(doc.skinningV2))) { err = "failed to write skinning.bin"; return false; }
     if (doc.hasMorph) {
         if (!writeBytes(root / "morph.bin", morphBlob)) { err = "failed to write morph.bin"; return false; }
+    } else {
+        // no morph in source: remove stale morph.bin so a later pack can't pick up old data
+        std::error_code ec; fs::remove(root / "morph.bin", ec);
     }
     if (!doc.resourceBlob.empty() && !writeBytes(root / "resources.bin", doc.resourceBlob)) {
         err = "failed to write resources.bin"; return false;

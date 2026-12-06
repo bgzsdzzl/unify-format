@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "unify/sdk.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -205,6 +206,7 @@ public:
     }
 
 private:
+    static inline int s_seq = 0;   // unique per-import staging/backup tag
     // Atomic, no partial/mixed output: validate first; write to a staging dir;
     // commit (dest->backup, staging->dest) with rollback; no stale morph.bin.
     static bool putFile(const std::filesystem::path& p, const void* data, size_t n) {
@@ -216,6 +218,28 @@ private:
         f.flush();
         return bool(f);
     }
+    // path containment: reject absolute + parent-traversal; resolved target must stay under root
+    static bool safeRelPath(const std::filesystem::path& rel, std::string& err) {
+        if (rel.is_absolute()) { err = "absolute path not allowed"; return false; }
+        for (const auto& c : rel) { if (c == "..") { err = "parent-traversal not allowed"; return false; } }
+        return true;
+    }
+    static bool safeJoin(const std::filesystem::path& root, const std::filesystem::path& rel,
+                         std::filesystem::path& out, std::string& err) {
+        if (!safeRelPath(rel, err)) return false;
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        fs::path normRoot = fs::weakly_canonical(root, ec);
+        if (normRoot.empty()) normRoot = root.lexically_normal();
+        fs::path normJoined = fs::weakly_canonical(normRoot / rel, ec);
+        if (normJoined.empty()) normJoined = (normRoot / rel).lexically_normal();
+        std::string rs = normRoot.string(), js = normJoined.string();
+        if (js != rs && js.rfind(rs + "/", 0) != 0 && js.rfind(rs + "\\", 0) != 0) {
+            err = "path escapes output directory"; return false;
+        }
+        out = normJoined; return true;
+    }
+
     static bool writeDocumentToDirectory(const Document& doc, const std::string& dir,
                                          std::string& err) {
         namespace fs = std::filesystem;
@@ -228,37 +252,57 @@ private:
             if (!morphMatchesBasePoseDoc(doc, mErr)) { err = "invalid morph data: " + mErr; return false; }
             if (!serializeMorphChecked(doc.morph, morphBlob, mErr)) { err = "invalid morph data: " + mErr; return false; }
         }
-
-        // 2) stage into a sibling temp directory (same filesystem for atomic rename)
+        std::vector<uint8_t> skinningBlob;
+        if (doc.hasSkinningV2) skinningBlob = serializeSkinningV2(doc.skinningV2);
         std::string mf = emitManifest(doc);
-        fs::path dest(dir);
-        fs::path staging = dest; staging += ".unify_stage_tmp";
-        fs::path backup  = dest; backup  += ".unify_backup_tmp";
-        fs::remove_all(staging, ec); fs::remove_all(backup, ec);
+
+        // normalize destination (strip trailing separators); unique sibling staging+backup (same filesystem)
+        fs::path dest = fs::path(dir).lexically_normal();
+        if (dest.empty()) dest = ".";
+        std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(++s_seq);
+        fs::path staging = dest; staging += ".unify_stage_" + tag;
+        fs::path backup  = dest; backup  += ".unify_backup_" + tag;
         auto cleanupStaging = [&]() { std::error_code e; fs::remove_all(staging, e); };
-        if (!fs::create_directories(staging, ec)) { err = "cannot create staging dir"; return false; }
+        bool hadDest = fs::exists(dest, ec);
+
+        // 2) stage: copy existing dest first (preserve user files not generated), then apply generated
+        fs::create_directories(staging, ec);
+        if (hadDest) fs::copy(dest, staging, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        // clear stale generated outputs we own when not emitting / before re-emit
+        { std::error_code e; fs::remove(staging / "morph.bin", e); }
+        { std::error_code e; fs::remove(staging / "skinning.bin", e); }
+        { std::error_code e; fs::remove(staging / "resources.bin", e); }
+        { std::error_code e; fs::remove_all(staging / "materials", e); }
+        { std::error_code e; fs::remove_all(staging / "textures", e); }
 
         bool ok = true;
         ok = ok && putFile(staging / "manifest.txt", mf.data(), mf.size());
         ok = ok && putFile(staging / "geometry.bin", doc.geometryBlob.data(), doc.geometryBlob.size());
         if (doc.hasMorph) ok = ok && putFile(staging / "morph.bin", morphBlob.data(), morphBlob.size());
+        if (doc.hasSkinningV2) ok = ok && putFile(staging / "skinning.bin", skinningBlob.data(), skinningBlob.size());
+        if (!doc.resourceBlob.empty()) ok = ok && putFile(staging / "resources.bin", doc.resourceBlob.data(), doc.resourceBlob.size());
         fs::create_directories(staging / "materials", ec);
         for (const auto& m : doc.materials) {
             if (m.source.empty()) continue;
-            ok = ok && putFile(staging / "materials" / m.source, m.shaderSource.data(), m.shaderSource.size());
+            fs::path target;
+            std::string jErr;
+            if (!safeJoin(staging / "materials", m.source, target, jErr)) { cleanupStaging(); err = jErr; return false; }
+            ok = ok && putFile(target, m.shaderSource.data(), m.shaderSource.size());
         }
         if (!doc.resources.empty()) {
             fs::create_directories(staging / "textures", ec);
             for (const auto& r : doc.resources) {
                 std::string fn = r.format == 2 ? r.name : r.file;
                 if (fn.empty()) fn = r.name;
-                ok = ok && putFile(staging / "textures" / fn, r.data.data(), r.data.size());
+                fs::path target;
+                std::string jErr;
+                if (!safeJoin(staging / "textures", fn, target, jErr)) { cleanupStaging(); err = jErr; return false; }
+                ok = ok && putFile(target, r.data.data(), r.data.size());
             }
         }
         if (!ok) { cleanupStaging(); err = "failed writing staging"; return false; }
 
-        // 3) commit with rollback; nothing partial left behind
-        bool hadDest = fs::exists(dest, ec);
+        // 3) commit with CHECKED rollback; preserve backup on failure + report recovery
         if (hadDest) {
             fs::rename(dest, backup, ec);
             if (ec) { cleanupStaging(); err = "commit: cannot move existing dest aside: " + ec.message(); return false; }
@@ -266,9 +310,11 @@ private:
         fs::rename(staging, dest, ec);
         if (ec) {
             std::string msg = ec.message();
-            if (hadDest) { std::error_code e2; fs::rename(backup, dest, e2); }  // rollback
+            bool rollbackOk = true;
+            if (hadDest) { std::error_code e2; fs::rename(backup, dest, e2); rollbackOk = !e2; }
             cleanupStaging();
-            err = "commit failed, rolled back: " + msg;
+            err = "commit failed: " + msg + (rollbackOk ? "; rolled back"
+                    : "; ROLLBACK FAILED, prior output preserved at backup: " + backup.string());
             return false;
         }
         if (hadDest) { std::error_code e3; fs::remove_all(backup, e3); }

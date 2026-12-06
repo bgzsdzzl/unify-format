@@ -163,6 +163,16 @@ int main() {
         ct.tangentDeltas={1,0,0};
         cm.targets={ct};
         CHECK(serializeMorphChecked(cm, cout, cerr2) && !cout.empty(), "serializeMorphChecked valid");
+        // positive check must verify payload, not just non-empty: round-trip back
+        {
+            bool rok=false; std::string rerr;
+            MorphData back = deserializeMorph(cout, &rok, &rerr);
+            CHECK(rok, "serializeMorphChecked output reloads");
+            CHECK(back.targets.size()==cm.targets.size(), "roundtrip target count");
+            CHECK(back.targets[0].channels==cm.targets[0].channels, "roundtrip channels");
+            CHECK(back.targets[0].positionDeltas==cm.targets[0].positionDeltas, "roundtrip position arrays match");
+            CHECK(back.targets[0].tangentDeltas==cm.targets[0].tangentDeltas, "roundtrip tangent arrays match");
+        }
     }
 
     // sdk::save rejects invalid morph data (no malformed kSectionMorph written)

@@ -15,7 +15,7 @@ constexpr uint16_t kMorphVersion = 1;
 // defensive limits against crafted assets exhausting memory
 constexpr uint32_t kMaxMorphTargets = 100000;
 constexpr uint32_t kMaxMorphVerticesPerTarget = 16777216;  // 16M verts/target
-constexpr size_t   kMaxMorphDecodedFloats = 268435456;      // aggregate decoded-float budget (~1 GiB)
+constexpr size_t   kMaxMorphDecodedFloats = 67108864;       // aggregate decoded-float budget (~256 MiB; conservative)
 
 enum MorphChannel : uint32_t {
     kMorphPosition = 1u,  // positionDeltas present (xyz per vertex)

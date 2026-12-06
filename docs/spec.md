@@ -178,7 +178,7 @@ skin: 0
 
 ---
 
-### 5.2 Morph targets（`kSectionMorph=8`，UNIFY 0.3）
+### 5.2 Morph targets（`kSectionMorph=8`，UNIFY 0.3 + Morph v2 0.4）
 
 可选 additive 自包含段（**不破坏基础几何/蒙皮**；目标端可选读）。`unify::MorphData` / `MorphTarget`（`include/unify/morph.h`），权威源 `src/morph.cpp`。`pack` 读 `morph.bin`、`unpack` 写 `morph.bin`；`sdk::load/save` 对称；`unify validate` 校验；`unify morph <file>` 列出。
 
@@ -300,7 +300,7 @@ unify shader-spirv <file> <dir> [dxc] 产出可选 SPIR-V 旁车（不进资产�
 - **不做 HLSL 编译器**（权威仍是源码 + 结构校验 + 生成双后端 `.hlsl`；编译/链接留给宿主引擎）。**可选且克制**地用外部 DXC 做语法检查 / 产出 SPIR-V 旁车（§4），**不向资产嵌入编译产物**、不要求预编译才能用，保持 UNIFY 资产通用。
 - **容器 LZMA 无损，但纹理可选 KTX2/ETC1S 有损**；PNG 默认无损；两者都**仅在不增大时采用**；`format=1` 原始字节始终可选。**不要声称全文件纯无损**，要区分“容器无损”与“可选有损纹理”。
 - **蒙皮权重已交换**：v1 每顶点 4 bone + 4 weight；**Skinning v2（UNIFY 0.2）N-bone + DQS + 修复 + uint16 可选**（§5.1）；**不保证跨引擎物理/绑定实现完全一致**，逆绑定矩阵可按目标重算。（旧 spec §10“蒙皮权重不交换”已废弃。）
-- **Morph targets（UNIFY 0.3，`kSectionMorph=8`）已交换**：可选 additive blend shapes（每顶点 position/normal 相对位移，`vertexCount==base POSITION count`），§5.2。基础几何仍权威，目标端可选读。
+- **Morph targets（UNIFY 0.3 + Morph v2 0.4，`kSectionMorph=8`）已交换**：可选 additive blend shapes（每顶点 **position/normal/tangent `kMorphTangent=4`** 相对位移，`vertexCount==base POSITION count`），§5.2。基础几何仍权威，目标端可选读。**pre-1.0 无向后兼容；不读新 `kMorphTangent` 的旧 reader 不保证读新数据，可 repack 修复。**
 - **零必需第三方（核心）**；PNG 用公共领域 stb（`third_party/stb`）；容器压缩用公共领域 **LZMA SDK**（`third_party/lzma`）；KTX2 用 KTX-Software **独立二进制 `toktx`/`ktx`**（Apache-2.0，**不静态链进 UNIFY**，`third_party/ktx/bin`，仅可选路径需要）。
 - C++17，跨边界全部扁平 POD + 显式小端；`version=1`，**无向后兼容保证**。
 - spec §1 旧描述（16 字节表项 / 无 comp / 无 LZMA / `reserved u16`）已**与代码不符，本版更正**为 **20 字节表项 + comp u16 + reserved u32 + 每段 LZMA**。

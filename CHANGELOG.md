@@ -12,6 +12,12 @@ All notable changes. UNIFY is pre-1.0 (`0.x`): **no backward-compatibility guara
 - (`kSectionMorph=8`, `kMorphVersion=1`, `serializeMorph`/`deserializeMorph`, `morph.bin`, `unify pack/unpack`, `sdk::load/save`, `unify validate`.)
 ### Docs
 - `docs/spec.md` §5.2 `kMorphTangent=4` + `tangentDeltas`; `README` Morph v2 0.4; this `CHANGELOG.md`.
+### Fixed (PR review, Sourcery + human)
+- `serializeMorph` clamps `tangentDeltas` to `3*vertexCount`; `sdk::save` + `packDirectory` **`validateMorph` before serializing and return error on invalid morph** (no malformed `kSectionMorph` written).
+- C API `unify_morph_json` now emits **`"tangent"`** alongside `position`/`normal`.
+- `makeMorphTarget` can create tangent targets (**appended optional `tangentDeltas` arg, backward-compatible**) + sets `kMorphTangent`.
+- Docs no longer conflict: `README` v0.4; `docs/spec.md` §5.2 + §10 Morph v2 0.4 + `kMorphTangent`; UNIFY 0.3→0.4.
+- **`cli/version.rc` `0.2.1`→`0.4.0`** (`FILEVERSION`/`PRODUCTVERSION`/`FileVersion`/`ProductVersion`); **`installer/unify.nsi` `PRODUCT_VERSION` default `0.2`→`0.4.0`**; matches C API `UNIFY 0.4.0`. (Ideally share one version value; CI passes `-DPRODUCT_VERSION`.)
 ### Versioning
 - minor `0.3.6 -> 0.4.0`; `version=1` unchanged; **not 1.0**; pre-1.0 no backward-compat.
 

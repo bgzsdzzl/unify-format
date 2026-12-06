@@ -1,4 +1,4 @@
-﻿; SPDX-FileCopyrightText: 2026 bgzsdzzl
+; SPDX-FileCopyrightText: 2026 bgzsdzzl
 ; SPDX-License-Identifier: LGPL-3.0-or-later
 ;
 ; UNIFY Windows installer (NSIS MUI2) — "好看" + uses assets/unify_logo.*
@@ -8,7 +8,7 @@
 ;   makensis /DPRODUCT_VERSION=0.1 /DSTAGE_DIR=...\stage /DOUT_FILE=UNIFY-Setup-0.1.exe installer\unify.nsi
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.2"
+  !define PRODUCT_VERSION "0.4.0"
 !endif
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "UNIFY"

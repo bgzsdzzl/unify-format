@@ -65,7 +65,8 @@ struct Reader {
 bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
                      const std::vector<float>& positionDeltas,
                      const std::vector<float>* normalDeltas,
-                     MorphTarget& out, std::string& err) {
+                     MorphTarget& out, std::string& err,
+                     const std::vector<float>* tangentDeltas) {
     out = MorphTarget{};
     if (name.empty()) { err = "morph target name is empty"; return false; }
     if (vertexCount == 0) { err = "morph target vertexCount is zero"; return false; }
@@ -86,6 +87,14 @@ bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
         out.channels |= kMorphNormal;
         out.normalDeltas = *normalDeltas;
     }
+    if (tangentDeltas) {
+        if (tangentDeltas->size() != need) {
+            err = "morph target '" + name + "': tangentDeltas must be 3 * vertexCount";
+            return false;
+        }
+        out.channels |= kMorphTangent;
+        out.tangentDeltas = *tangentDeltas;
+    }
     return validateMorph(MorphData{ { out } }, err);
 }
 
@@ -104,7 +113,7 @@ std::vector<uint8_t> serializeMorph(const MorphData& m) {
         if (t.channels & kMorphNormal)
             for (float f : t.normalDeltas) putF32(b, f);
         if (t.channels & kMorphTangent)
-            for (float f : t.tangentDeltas) putF32(b, f);
+            for (size_t i = 0; i < size_t(t.vertexCount) * 3 && i < t.tangentDeltas.size(); ++i) putF32(b, t.tangentDeltas[i]);
     }
     return b;
 }

@@ -139,6 +139,29 @@ int main() {
     CHECK(re.morph.targets[0].positionDeltas.size() == 9, "morph deltas preserved");
     fs::remove_all(base);
 
+    // makeMorphTarget can create tangent targets (appended optional arg)
+    {
+        MorphTarget tt; std::string terr;
+        std::vector<float> zero(3, 0.0f), tan(3, 0.0f); tan[0]=1.0f;
+        CHECK(makeMorphTarget("with_tangent", 1, zero, nullptr, tt, terr, &tan), "makeMorphTarget tangent");
+        CHECK((tt.channels & kMorphTangent) && tt.tangentDeltas.size() == 3 && tt.tangentDeltas[0] == 1.0f, "makeMorphTarget tangent fields");
+        std::vector<float> badTan(2, 0.0f);
+        CHECK(!makeMorphTarget("bad_tan", 1, zero, nullptr, tt, terr, &badTan), "makeMorphTarget reject short tangent");
+    }
+
+    // sdk::save rejects invalid morph data (no malformed kSectionMorph written)
+    {
+        Document bad = doc; std::string serr;
+        bad.hasMorph = true; bad.morph.targets.clear();
+        MorphTarget bt; bt.name = "x"; bt.vertexCount = 3; bt.channels = kMorphPosition | kMorphTangent;
+        bt.positionDeltas = std::vector<float>(9, 0.0f);
+        bt.tangentDeltas = std::vector<float>(4, 0.0f);   // wrong size with kMorphTangent bit
+        bad.morph.targets.push_back(bt);
+        auto badOut = std::filesystem::temp_directory_path() / "unify_morph_bad_save.unify";
+        CHECK(!sdk::save(bad, badOut.string(), serr), "sdk::save rejects invalid morph");
+        CHECK(!std::filesystem::exists(badOut), "no malformed file written");
+    }
+
     std::error_code ec; std::filesystem::remove(tmp, ec);
 
     if (failures == 0) { std::cout << "morph_test OK\n"; return 0; }

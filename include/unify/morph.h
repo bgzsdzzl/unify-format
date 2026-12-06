@@ -32,11 +32,12 @@ struct MorphData {
     std::vector<MorphTarget> targets;
 };
 
-// Construct a target with size checks (normalDeltas may be nullptr).
+// Construct a target with size checks (normalDeltas/tangentDeltas may be nullptr).
 bool makeMorphTarget(const std::string& name, uint32_t vertexCount,
                      const std::vector<float>& positionDeltas,
                      const std::vector<float>* normalDeltas,
-                     MorphTarget& out, std::string& err);
+                     MorphTarget& out, std::string& err,
+                     const std::vector<float>* tangentDeltas = nullptr);
 
 // Compact little-endian binary; fully symmetric with the container's per-section CRC/LZMA.
 std::vector<uint8_t> serializeMorph(const MorphData& m);

@@ -67,7 +67,11 @@ bool save(const Document& doc, const std::string& path, std::string& err) {
     secs.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     secs.push_back({ kSectionAnimation, encodeAnimation(doc) });
     if (doc.hasSkinningV2) secs.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
-    if (doc.hasMorph) secs.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+    if (doc.hasMorph) {
+        std::string mErr;
+        if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        secs.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+    }
     return writeContainer(path, secs, err);
 }
 

@@ -122,7 +122,11 @@ bool packDirectory(const std::string& dir, const std::string& out, std::string& 
     sections.push_back({ kSectionSkeleton, encodeSkeleton(doc) });
     sections.push_back({ kSectionAnimation, encodeAnimation(doc) });
     if (doc.hasSkinningV2) sections.push_back({ kSectionSkinning, serializeSkinningV2(doc.skinningV2) });
-    if (doc.hasMorph) sections.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+    if (doc.hasMorph) {
+        std::string mErr;
+        if (!validateMorph(doc.morph, mErr)) { err = "invalid morph data: " + mErr; return false; }
+        sections.push_back({ kSectionMorph, serializeMorph(doc.morph) });
+    }
     return writeContainer(out, sections, err);
 }
 

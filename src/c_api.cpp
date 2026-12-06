@@ -206,7 +206,8 @@ int unify_morph_json(const char* file, char* jsonBuf, int jsonCap, char* errBuf,
                 j += "{\"name\":\"" + jsonEscape(t.name) + "\",";
                 j += "\"vertexCount\":" + std::to_string(t.vertexCount) + ",";
                 j += "\"position\":" + std::string((t.channels & unify::kMorphPosition) ? "true" : "false") + ",";
-                j += "\"normal\":" + std::string((t.channels & unify::kMorphNormal) ? "true" : "false") + "}";
+                j += "\"normal\":" + std::string((t.channels & unify::kMorphNormal) ? "true" : "false") + ",";
+                j += "\"tangent\":" + std::string((t.channels & unify::kMorphTangent) ? "true" : "false") + "}";
             }
         }
         j += "]";

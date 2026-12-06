@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bgzsdzzl
 # SPDX-License-Identifier: LGPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(unify VERSION 0.3.4 LANGUAGES CXX C)
+project(unify VERSION 0.3.5 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

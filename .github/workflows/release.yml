@@ -34,9 +34,20 @@ jobs:
           cmake -S . -B build_rel -DCMAKE_BUILD_TYPE=Release
           cmake --build build_rel --config Release
 
-      - name: Tools (NSIS + ImageMagick + osslsigncode)
+      - name: Tools (NSIS + ImageMagick)
         shell: pwsh
-        run: choco install nsis imagemagick osslsigncode -y --no-progress
+        run: choco install nsis imagemagick -y --no-progress
+
+      - name: osslsigncode 2.16 (built-in RFC3161 TSA requires 2.x)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'osslsigncode.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'osslsigncode'
+          Invoke-WebRequest -Uri 'https://github.com/osslsigncode/osslsigncode/releases/download/2.16/osslsigncode-2.16-windows-amd64.zip' -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = (Get-ChildItem -Recurse -Path $dir -Filter osslsigncode.exe | Select-Object -First 1).FullName
+          "UNIFY_OSSLSIGNCODE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & $exe --version
 
       - name: Render logo assets
         shell: pwsh

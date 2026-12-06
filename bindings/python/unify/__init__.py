@@ -11,7 +11,7 @@ import json
 import os
 import sys
 
-__version__ = "0.3.4"
+__version__ = "0.3.5"
 
 _ERR_CAP = 8192
 _JSON_CAP = 1 << 20
